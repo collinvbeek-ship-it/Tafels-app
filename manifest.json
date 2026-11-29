@@ -1,11 +1,11 @@
 {
-  "name": "Tafels Oefenen",
-  "short_name": "Tafels",
+  "name": "Rekenmeester",
+  "short_name": "Rekenmeester",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f4f6fa",
+  "background_color": "#f3f5f9",
   "theme_color": "#1f6feb",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },

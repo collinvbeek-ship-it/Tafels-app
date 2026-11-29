@@ -7,86 +7,31 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Tafels">
-<meta name="description" content="Oefen de tafels in je eigen tempo. Werkt offline.">
-<title>Tafels Oefenen</title>
+<meta name="apple-mobile-web-app-title" content="Rekenmeester">
+<meta name="description" content="Oefen tafels, delen, breuken, procenten en meer. Verdien munten en badges. Werkt offline.">
+<title>Rekenmeester</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+<main id="view" class="wrap"></main>
 
-<!-- Eerste keer: niveau kiezen -->
-<section class="screen wrap hidden" id="onboard">
-  <div class="onb-hero">
-    <img src="icon-192.png" alt="" class="logo">
-    <h1>Welkom bij Tafels</h1>
-    <p class="sub">Oefen de tafels in je eigen tempo. Sommen die je lastig vindt, komen vanzelf vaker terug.</p>
-  </div>
-  <h2>Kies je niveau</h2>
-  <div class="lvls" id="onbLevels"></div>
-  <p class="sub small">Je kunt dit later altijd aanpassen bij Instellingen.</p>
-</section>
-
-<!-- Start -->
-<section class="screen wrap hidden" id="home">
-  <header class="hdr">
-    <div class="title"><h1>Tafels</h1><span class="badge" id="levelBadge"></span></div>
-    <div class="row">
-      <button class="icon-btn" id="soundBtn" aria-label="Geluid aan of uit"></button>
-      <button class="icon-btn" id="progressBtn" aria-label="Voortgang"></button>
-      <button class="icon-btn" id="settingsBtn" aria-label="Instellingen"></button>
-    </div>
-  </header>
-
-  <div class="card daily">
-    <div class="daily-top">
-      <span class="streak" id="streakWrap"></span>
-      <span class="muted small" id="dayCount"></span>
-    </div>
-    <div class="bar" id="dayBarWrap"><div id="dayBar"></div></div>
-    <div class="muted small" id="dayText"></div>
-  </div>
-
-  <div class="seg" id="modeSeg">
-    <button data-v="toets">Toets</button>
-    <button data-v="oefen">Oefenen</button>
-    <button data-v="race">Race</button>
-  </div>
-  <div id="countRow" class="row" style="margin-top:10px">
-    <span class="muted small">Aantal vragen</span>
-    <div class="seg" id="countSeg" style="flex:1">
-      <button data-v="10">10</button>
-      <button data-v="25">25</button>
-      <button data-v="50">50</button>
-    </div>
-  </div>
-  <p class="sub small" id="modeInfo"></p>
-
-  <div class="card">
-    <div class="grid" id="grid"></div>
-    <div class="row quick">
-      <button class="btn small sec" id="selAll">Alles</button>
-      <button class="btn small sec" id="selWeak">Lastigste</button>
-      <button class="btn small ghost" id="selNone">Wissen</button>
-    </div>
-    <div class="legend" id="legend"></div>
-  </div>
-
-  <div class="foot"><button class="btn" id="startBtn"></button></div>
-</section>
-
-<!-- Vragen -->
-<section class="screen wrap hidden" id="quiz">
+<section id="quiz" class="wrap hidden" aria-live="polite">
   <div class="qtop" id="qtop">
-    <button class="btn small ghost" id="stopBtn">Stoppen</button>
+    <button class="icon-btn" id="qStop" aria-label="Stoppen"></button>
     <span id="qcount"></span>
-    <span id="qscore"></span>
+    <span class="coin-pill sm" id="qcoins"></span>
   </div>
-  <div class="bar" id="barWrap"><div id="bar"></div></div>
-  <div class="combo" id="combo"></div>
+  <div class="bar mt10" id="barWrap"><div id="bar"></div></div>
+  <div class="bar thin mt6" id="qtWrap"><div id="qtBar"></div></div>
+  <div class="qtools">
+    <div class="combo" id="combo"></div>
+    <div class="tools"><button class="tool hidden" id="jokerBtn"></button><button class="tool hidden" id="timeBtn"></button></div>
+  </div>
   <div class="qbox">
+    <div class="qcat" id="qcat"></div>
     <div class="q" id="qtext"></div>
     <div class="ans" id="ans"></div>
     <div class="fb" id="fb"></div>
@@ -94,76 +39,8 @@
   <div class="pad" id="pad"></div>
 </section>
 
-<!-- Resultaat -->
-<section class="screen wrap hidden" id="result">
-  <h1 id="resTitle"></h1>
-  <div class="score" id="resScore"></div>
-  <div class="score-sub" id="resScoreSub"></div>
-  <div class="highlights" id="resHighlights"></div>
-  <div class="stats">
-    <div class="stat g"><b id="resGood">0</b><small>goed</small></div>
-    <div class="stat r"><b id="resBad">0</b><small>fout</small></div>
-    <div class="stat"><b id="resTime">0</b><small>gem. tijd</small></div>
-  </div>
-  <div id="resWeakWrap">
-    <h2>Hier mag je meer op oefenen</h2>
-    <div class="weak" id="resWeak"></div>
-  </div>
-  <div id="resWrongWrap">
-    <h2>Fouten</h2>
-    <div class="list" id="resWrong"></div>
-  </div>
-  <div class="foot">
-    <button class="btn" id="retryWrong">Oefen mijn fouten</button>
-    <button class="btn sec" id="again"></button>
-    <button class="btn ghost" id="resHome">Terug naar start</button>
-  </div>
-</section>
-
-<!-- Voortgang -->
-<section class="screen wrap hidden" id="progress">
-  <header class="hdr">
-    <div class="title"><button class="icon-btn back" data-home aria-label="Terug"></button><h1>Voortgang</h1></div>
-  </header>
-  <div class="tiles" id="progTiles"></div>
-  <h2>Sommen per dag</h2>
-  <div class="card chart-card" id="chartCard">
-    <div id="chart"></div>
-    <div class="tip hidden" id="tip"></div>
-    <details><summary>Bekijk als tabel</summary><div id="chartTable"></div></details>
-  </div>
-  <h2>Race-records</h2>
-  <div class="list" id="records"></div>
-  <h2>Sterren per tafel</h2>
-  <div class="card">
-    <div class="grid" id="starGrid"></div>
-    <p class="muted small" style="margin:10px 0 0">1 ster: de helft van de sommen zit erin. 2 sterren: bijna alles. 3 sterren: alles goed en snel, gemiddeld binnen 3 seconden.</p>
-  </div>
-</section>
-
-<!-- Instellingen -->
-<section class="screen wrap hidden" id="settings">
-  <header class="hdr">
-    <div class="title"><button class="icon-btn back" data-home aria-label="Terug"></button><h1>Instellingen</h1></div>
-  </header>
-  <h2>Niveau</h2>
-  <div class="lvls" id="setLevels"></div>
-  <h2>Dagdoel</h2>
-  <div class="seg setting" id="goalSeg">
-    <button data-v="25">25 sommen</button>
-    <button data-v="50">50 sommen</button>
-    <button data-v="100">100 sommen</button>
-  </div>
-  <h2>Geluid</h2>
-  <div class="seg setting" id="soundSeg">
-    <button data-v="1">Aan</button>
-    <button data-v="0">Uit</button>
-  </div>
-  <h2>Gegevens</h2>
-  <p class="sub small" style="margin-top:0">Je voortgang wordt alleen op dit apparaat bewaard. Er wordt niets naar internet gestuurd.</p>
-  <button class="btn danger" id="resetBtn">Alle voortgang wissen</button>
-</section>
-
+<nav id="tabbar" class="tabbar hidden" aria-label="Hoofdmenu"></nav>
+<input type="file" id="importFile" accept="application/json,.json" class="hidden">
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -1,121 +1,132 @@
-// Opslag en statistieken. Alles blijft lokaal op het apparaat (localStorage).
-const KEY = "tafels_v1";
+// Opslag per profiel. Alles blijft lokaal op het apparaat (localStorage).
+const META = "rekenapp_meta", PFX = "rekenapp_p_", OLD = "tafels_v1";
+const FREE = ["fox", "panda", "frog", "cat"];
 
-export const LEVELS = {
-  starter:   { id: "starter",   name: "Starter",   tables: 10, mult: 10, desc: "Tafels 1 t/m 10, tot ×10", hint: "Voor kinderen en beginners" },
-  gevorderd: { id: "gevorderd", name: "Gevorderd", tables: 20, mult: 20, desc: "Tafels 1 t/m 20, tot ×20", hint: "Voor wie de basis al kent" },
-  expert:    { id: "expert",    name: "Expert",    tables: 40, mult: 20, desc: "Tafels 1 t/m 40, tot ×20", hint: "Stevige hoofdrekentraining" }
-};
+const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+const newId = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-const DEFAULTS = {
-  facts: {}, sel: [], mode: "toets", count: 25, sound: true, goal: 50,
-  days: {}, records: {}, bestCombo: 0, level: null, onboarded: false
-};
-
-function load() {
-  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
+export function defaults() {
+  return {
+    name: "", avatar: "fox", onboarded: false, migrated: false,
+    diff: 1, catDiff: {}, sel: { tafels: [], delen: [] }, mode: "toets", count: 25,
+    facts: {}, days: {}, records: {}, best: {}, bestCombo: 0,
+    coins: 0, xp: 0,
+    owned: { theme: ["blauw"], avatar: FREE.slice() },
+    inv: { joker: 1, time: 1, freeze: 0 },
+    theme: "blauw", badges: {},
+    stats: { correct: 0, total: 0, cats: {}, perfect: 0, daily: 0, coinsEarned: 0 },
+    tests: [], mistakes: {}, daily: {},
+    settings: { sound: true, vibrate: true, dark: "auto", goal: 50, keypad: "phone" }
+  };
+}
+const NESTED = ["sel", "owned", "inv", "stats", "settings", "catDiff"];
+function hydrate(d) {
+  const def = defaults();
+  if (!d || typeof d !== "object") return def;
+  for (const k in def) {
+    if (d[k] === undefined || d[k] === null) d[k] = def[k];
+    else if (NESTED.includes(k)) for (const kk in def[k]) if (d[k][kk] === undefined) d[k][kk] = def[k][kk];
+  }
+  return d;
 }
 
-export const store = load();
-for (const k in DEFAULTS) {
-  if (store[k] === undefined) store[k] = JSON.parse(JSON.stringify(DEFAULTS[k]));
+// Voortgang uit de eerste versie (alleen tafels) overzetten.
+function migrateOld(old) {
+  const d = defaults(), map = { starter: 0, gevorderd: 1, expert: 2 };
+  const diff = map[old.level] ?? 2, names = ["Makkelijk", "Gemiddeld", "Moeilijk"];
+  d.diff = diff; d.catDiff = { tafels: diff, delen: diff };
+  d.facts = old.facts || {}; d.days = old.days || {};
+  d.bestCombo = old.bestCombo || 0;
+  d.settings.goal = old.goal || 50; d.settings.sound = old.sound !== false;
+  d.sel.tafels = old.sel || []; d.mode = old.mode || "toets"; d.count = old.count || 25;
+  for (const k in old.records || {}) {
+    const r = old.records[k], lv = map[r.level] ?? diff;
+    d.records[`tafels|${lv}|${r.tables}`] = { n: r.n, d: r.d, label: `Tafels · ${names[lv]} · tafels ${r.tables}` };
+  }
+  let n = 0, ok = 0;
+  Object.values(d.days).forEach(x => { n += x.n || 0; ok += x.ok || 0; });
+  d.stats.total = n; d.stats.correct = ok; d.stats.cats.tafels = { n, ok };
+  d.xp = ok * 10 + (n - ok) * 2; d.coins = ok; d.stats.coinsEarned = ok;
+  d.migrated = true;
+  return d;
 }
-// Bestaande gebruikers van de eerste versie: niveau Expert, geen introductie.
-if (!store.level && Object.keys(store.facts).length) { store.level = "expert"; store.onboarded = true; }
+
+export const meta = read(META) || { profiles: [], active: null };
+if (!meta.profiles.length) {
+  const id = newId(), old = read(OLD);
+  write(PFX + id, old ? migrateOld(old) : defaults());
+  meta.profiles.push({ id, name: "", avatar: "fox", xp: 0 });
+  meta.active = id;
+  write(META, meta);
+}
+if (!meta.profiles.find(p => p.id === meta.active)) meta.active = meta.profiles[0].id;
+
+export const D = hydrate(read(PFX + meta.active));
 
 export function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+  write(PFX + meta.active, D);
+  const p = meta.profiles.find(p => p.id === meta.active);
+  if (p) { p.name = D.name; p.avatar = D.avatar; p.xp = D.xp; }
+  write(META, meta);
 }
-
-export function level() { return LEVELS[store.level] || LEVELS.expert; }
-
-export function resetAll() {
-  Object.assign(store, { facts: {}, days: {}, records: {}, bestCombo: 0 });
+export function switchProfile(id) { save(); meta.active = id; write(META, meta); location.reload(); }
+export function createProfile() {
   save();
+  const id = newId();
+  write(PFX + id, defaults());
+  meta.profiles.push({ id, name: "", avatar: "fox", xp: 0 });
+  meta.active = id; write(META, meta); location.reload();
+}
+export function deleteProfile(id) {
+  meta.profiles = meta.profiles.filter(p => p.id !== id);
+  try { localStorage.removeItem(PFX + id); } catch (e) {}
+  if (!meta.profiles.length) {
+    const nid = newId(); write(PFX + nid, defaults());
+    meta.profiles.push({ id: nid, name: "", avatar: "fox", xp: 0 });
+  }
+  meta.active = meta.profiles[0].id; write(META, meta); location.reload();
+}
+export function resetProfile() {
+  const fresh = defaults();
+  Object.assign(fresh, { name: D.name, avatar: FREE.includes(D.avatar) ? D.avatar : "fox", onboarded: true, diff: D.diff, settings: D.settings });
+  write(PFX + meta.active, fresh); location.reload();
+}
+export function exportData() { save(); return JSON.stringify({ app: "rekenmeester", v: 2, data: D }); }
+export function importData(obj) {
+  if (!obj || obj.app !== "rekenmeester" || !obj.data) return false;
+  const d = hydrate(obj.data); d.onboarded = true;
+  write(PFX + meta.active, d); location.reload(); return true;
 }
 
-/* ---------- datums ---------- */
+/* ---------- datums en reeksen ---------- */
 export function dayKey(d = new Date()) {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
-function parseKey(k) { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); }
-
-export function today() { return store.days[dayKey()] || { n: 0, ok: 0, met: false }; }
+const parseKey = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+export function today() { return D.days[dayKey()] || { n: 0, ok: 0, met: false }; }
 
 export function streaks() {
-  const met = k => store.days[k] && store.days[k].met;
+  const met = k => D.days[k] && D.days[k].met;
   let current = 0;
   const d = new Date();
-  if (!met(dayKey(d))) d.setDate(d.getDate() - 1);   // vandaag nog niet gehaald: reeks loopt nog
+  if (!met(dayKey(d))) d.setDate(d.getDate() - 1);
   while (met(dayKey(d))) { current++; d.setDate(d.getDate() - 1); }
-
-  const keys = Object.keys(store.days).filter(met).sort();
   let longest = 0, run = 0, prev = null;
-  for (const k of keys) {
+  Object.keys(D.days).filter(met).sort().forEach(k => {
     const dt = parseKey(k);
     run = prev && Math.round((dt - prev) / 864e5) === 1 ? run + 1 : 1;
-    longest = Math.max(longest, run);
-    prev = dt;
-  }
-  return { current, longest: Math.max(longest, current), todayMet: met(dayKey()) };
+    longest = Math.max(longest, run); prev = dt;
+  });
+  return { current, longest: Math.max(longest, current), todayMet: !!met(dayKey()) };
 }
 
-/* ---------- sommen ---------- */
-export function getFact(t, m) { return store.facts[t + "x" + m]; }
-
-function fact(t, m) {
-  const k = t + "x" + m;
-  if (!store.facts[k]) store.facts[k] = { w: 1, n: 0, ok: 0, t: 0 };
-  return store.facts[k];
-}
-
-// Weging: fout = zwaarder (komt vaker terug), goed en snel = lichter. Bereik 1–12.
-export function recordAnswer(t, m, correct, secs) {
-  const f = fact(t, m);
-  f.n++; if (correct) f.ok++;
-  f.t = f.n === 1 ? secs : f.t * 0.7 + secs * 0.3;
-  if (!correct) f.w = Math.min(12, f.w + 3);
-  else {
-    const factor = secs > 6 ? 1.0 : secs > 3.5 ? 0.85 : 0.65;
-    f.w = Math.max(1, f.w * factor);
-    if (secs > 8) f.w = Math.min(12, f.w + 0.5);
-  }
-
-  const k = dayKey();
-  const day = store.days[k] || (store.days[k] = { n: 0, ok: 0, met: false });
-  day.n++; if (correct) day.ok++;
-  let goalJustMet = false;
-  if (!day.met && day.n >= store.goal) { day.met = true; goalJustMet = true; }
-
-  save();
-  return { goalJustMet };
-}
-
-function mastered(f) { return f && f.n >= 2 && f.w <= 1.35 && f.t <= 5; }
-
-// 0–3 sterren per tafel, binnen het bereik van het gekozen niveau.
-export function tableStars(t) {
-  const L = level();
-  let mast = 0, seen = 0, time = 0;
-  for (let m = 1; m <= L.mult; m++) {
-    const f = getFact(t, m);
-    if (mastered(f)) mast++;
-    if (f && f.n) { seen++; time += f.t; }
-  }
-  const frac = mast / L.mult;
-  if (frac >= 1 && time / seen <= 3) return 3;
-  if (frac >= 0.85) return 2;
-  if (frac >= 0.5) return 1;
-  return 0;
-}
-
-// Gemiddelde weging van een tafel; null als er nog niet op geoefend is.
-export function tableDifficulty(t) {
-  const L = level();
-  let sum = 0, seen = 0;
-  for (let m = 1; m <= L.mult; m++) {
-    const f = getFact(t, m);
-    if (f && f.n) { seen++; sum += f.w; }
-  }
-  return seen ? sum / seen : null;
+/* ---------- levels ---------- */
+const need = L => Math.round(100 * Math.pow(L - 1, 1.5));
+const TITLES = [[1, "Rekenrookie"], [5, "Sommenspeurder"], [10, "Cijferkanon"], [15, "Rekenridder"], [20, "Tafelkampioen"], [30, "Wiskundewizard"], [40, "Rekenlegende"]];
+export function levelInfo(xp) {
+  let L = 1;
+  while (xp >= need(L + 1)) L++;
+  const base = need(L), nx = need(L + 1);
+  return { L, pct: (xp - base) / (nx - base), toNext: nx - xp, title: TITLES.filter(t => L >= t[0]).pop()[1] };
 }

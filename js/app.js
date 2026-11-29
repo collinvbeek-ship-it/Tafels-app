@@ -1,446 +1,381 @@
-import { store, save, LEVELS, level, resetAll, recordAnswer, getFact, today, streaks, tableStars, tableDifficulty, dayKey } from "./store.js";
+// Rekenmeester: schermen, navigatie en acties.
+import { D, meta, save, dayKey, today, streaks, levelInfo, switchProfile, createProfile, deleteProfile, resetProfile, exportData, importData } from "./store.js";
+import { CATS, CAT, MIXABLE, DIFFS, TBL, THEMES, AVATARS, FREE_AVATARS, POWERUPS, PRESETS, range, seeded, setRng, pick } from "./content.js";
+import { BADGES, tableStars, tableDiff, catStars, catDiff, totalStars, applyFreezes, checkBadges, addCoins } from "./game.js";
+import { initQuiz, startQuiz } from "./quiz.js";
 import { sfx, confetti, toast } from "./fx.js";
+import { $, esc, ICON, starsHtml, tablesLabel, dateNL, keyNL } from "./ui.js";
 
-const $ = id => document.getElementById(id);
-const RACE_SECONDS = 60;
+const state = { screen: "home", arg: null, prev: null, shopTab: "theme", draft: null, ob: { step: 0, name: "", avatar: "fox" }, lastResult: null };
+const avatarE = id => (AVATARS.find(a => a.id === id) || AVATARS[0]).e;
+const coinPill = (n, act = true) => `<${act ? 'button data-act="go" data-to="shop"' : "span"} class="coin-pill">${ICON.coin}<b>${n}</b></${act ? "button" : "span"}>`;
+const backBtn = to => `<button class="icon-btn" data-act="go" data-to="${to}" aria-label="Terug">${ICON.back}</button>`;
+const seg = (act, items, cur, extra = "") => `<div class="seg">${items.map(([v, l]) => `<button data-act="${act}" data-v="${v}" ${extra} class="${String(v) === String(cur) ? "on" : ""}">${l}</button>`).join("")}</div>`;
 
-const ICON = {
-  soundOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
-  soundOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg>',
-  chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>',
-  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
-  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>',
-  flame: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1 3.5-1.5 5.5-1.5 8 0 1.3.8 2.2 1.8 2.2 1.3 0 2-1.1 1.7-3 2.6 1.7 4 4.3 4 7A6 6 0 0 1 12 22a6 6 0 0 1-6-5.8C6 11 12 8.5 12 2z"/></svg>',
-  trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>',
-  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>'
-};
-const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.3l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>';
-function starsHtml(n) {
-  let h = '<span class="stars">';
-  for (let i = 0; i < 3; i++) h += i < n ? STAR.replace("<svg", '<svg class="on"') : STAR;
-  return h + "</span>";
+/* ================= thema ================= */
+function applyTheme() {
+  const th = THEMES.find(t => t.id === D.theme) || THEMES[0], root = document.documentElement;
+  root.style.setProperty("--acc-l", th.l);
+  root.style.setProperty("--acc-d", th.d);
+  root.dataset.mode = D.settings.dark;
+  const dark = D.settings.dark === "dark" || (D.settings.dark === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#0e1116" : th.l);
 }
 
-const PRAISE = ["Goed!", "Top!", "Prima!", "Knap!", "Lekker bezig!", "Super!"];
-const rnd = a => a[Math.random() * a.length | 0];
-const fmtSec = s => s.toFixed(1).replace(".", ",") + "s";
-const fmtClock = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-const range = n => Array.from({ length: n }, (_, i) => i + 1);
-const uniq = a => [...new Set(a)];
+/* ================= navigatie ================= */
+const TABS = [["home", "Start", "home"], ["tests", "Toetsen", "list"], ["shop", "Winkel", "bag"], ["badges", "Badges", "medal"], ["me", "Ik", "user"]];
+const TAB_OF = { home: "home", tests: "tests", shop: "shop", badges: "badges", me: "me" };
 
-// "1,2,3,4,7,9,10" -> "1–4, 7, 9–10"
-function tablesLabel(arr) {
-  const a = [...arr].sort((x, y) => x - y), out = [];
-  for (let i = 0; i < a.length; i++) {
-    let j = i;
-    while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
-    out.push(j > i ? a[i] + "–" + a[j] : String(a[i]));
-    i = j;
-  }
-  return out.join(", ");
-}
-
-function show(id) {
-  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("hidden", s.id !== id));
-  window.scrollTo(0, 0);
-}
-
-function bindSeg(id, onPick) {
-  const seg = $(id);
-  seg.addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    onPick(b.dataset.v);
-  });
-}
-function setSeg(id, value) {
-  [...$(id).children].forEach(b => b.classList.toggle("on", b.dataset.v === String(value)));
-}
-
-/* ================= niveau ================= */
-function levelCards(containerId, onPick) {
-  const el = $(containerId);
-  el.innerHTML = Object.values(LEVELS).map(l =>
-    `<button class="lvl${store.level === l.id ? " on" : ""}" data-l="${l.id}"><b>${l.name}</b><span>${l.desc}</span><small>${l.hint}</small></button>`
-  ).join("");
-  el.onclick = e => { const b = e.target.closest(".lvl"); if (b) onPick(b.dataset.l); };
-}
-function setLevel(id) {
-  store.level = id;
-  store.sel = store.sel.filter(t => t <= LEVELS[id].tables);
-  save();
+function go(screen, arg = null) { state.screen = screen; state.arg = arg; render(); }
+function render() {
+  const same = state.prev === state.screen;
+  const y = window.scrollY;
+  $("view").innerHTML = VIEWS[state.screen](state.arg);
+  $("view").classList.remove("hidden");
+  $("quiz").classList.add("hidden");
+  const tab = TAB_OF[state.screen];
+  $("tabbar").classList.toggle("hidden", !tab);
+  document.body.classList.toggle("has-tabs", !!tab);
+  $("tabbar").innerHTML = TABS.map(([id, l, ic]) => `<button data-act="go" data-to="${id}" class="${tab === id ? "on" : ""}">${ICON[ic]}<span>${l}</span></button>`).join("");
+  if (AFTER[state.screen]) AFTER[state.screen]();
+  window.scrollTo(0, same ? y : 0);
+  state.prev = state.screen;
 }
 
 /* ================= start ================= */
-const grid = $("grid");
-
-function recordKey(tables) { return store.level + "|" + tablesLabel(tables); }
-
-function renderHome() {
-  const L = level();
-  $("levelBadge").textContent = L.name;
-  $("soundBtn").innerHTML = store.sound ? ICON.soundOn : ICON.soundOff;
-
-  // dagdoel en reeks
-  const d = today(), s = streaks(), g = store.goal;
-  $("streakWrap").className = "streak" + (s.current ? "" : " off");
-  $("streakWrap").innerHTML = ICON.flame + "<b>" + s.current + (s.current === 1 ? " dag" : " dagen") + "</b>";
-  $("dayCount").textContent = d.n + " / " + g + " vandaag";
-  $("dayBar").style.width = Math.min(100, d.n / g * 100) + "%";
-  $("dayBarWrap").classList.toggle("done", d.n >= g);
-  $("dayText").textContent = d.n >= g
-    ? "Dagdoel gehaald. Morgen weer, dan groeit je reeks."
-    : s.current && !s.todayMet ? `Nog ${g - d.n} sommen om je reeks van ${s.current} ${s.current === 1 ? "dag" : "dagen"} vast te houden.`
+function dailyCard() {
+  const d = today(), s = streaks(), g = D.settings.goal;
+  const txt = d.n >= g ? "Dagdoel gehaald. Morgen weer, dan groeit je reeks."
+    : s.current && !s.todayMet ? `Nog ${g - d.n} sommen om je reeks van ${s.current} ${s.current === 1 ? "dag" : "dagen"} te houden.`
     : `Nog ${g - d.n} sommen voor je dagdoel.`;
+  return `<div class="card daily">
+    <div class="daily-top"><span class="streak ${s.current ? "" : "off"}">${ICON.flame}<b>${s.current} ${s.current === 1 ? "dag" : "dagen"}</b></span>
+    <span class="muted small">${d.n} / ${g} vandaag</span></div>
+    <div class="bar ${d.n >= g ? "done" : ""}"><div style="width:${Math.min(100, (d.n / g) * 100)}%"></div></div>
+    <div class="muted small mt8">${txt}</div></div>`;
+}
 
-  // modus
-  setSeg("modeSeg", store.mode);
-  setSeg("countSeg", store.count);
-  $("countRow").classList.toggle("hidden", store.mode !== "toets");
-  if (store.mode === "race") {
-    const rec = store.sel.length ? store.records[recordKey(store.sel)] : null;
-    $("modeInfo").textContent = `Zoveel mogelijk goed in ${RACE_SECONDS} seconden. ` + (rec ? `Jouw record met deze tafels: ${rec.n}.` : "Zet je eerste record neer.");
-  } else if (store.mode === "oefen") {
-    $("modeInfo").textContent = "Oefen zo lang je wilt. Je stopt zelf.";
-  } else {
-    $("modeInfo").textContent = "Kies hieronder de tafels voor je toets.";
+function catSub(C) {
+  const d = catDiff(C.id);
+  if (C.tables) {
+    const T = TBL[d];
+    let n = 0;
+    for (let t = 1; t <= T.tables; t++) if (tableStars(C.id, t, d) > 0) n++;
+    return `<small>${DIFFS[d]} · ${n}/${T.tables} met ster</small>`;
   }
-
-  // tafels
-  grid.classList.toggle("big", L.tables <= 20);
-  grid.style.gridTemplateColumns = `repeat(${L.tables <= 20 ? 5 : 8},1fr)`;
-  grid.innerHTML = range(L.tables).map(t => {
-    const diff = tableDifficulty(t);
-    const hard = diff !== null && diff >= 3.5;
-    return `<button class="t${store.sel.includes(t) ? " sel" : ""}" data-t="${t}" aria-label="Tafel van ${t}">
-      <span class="n">${t}</span>${starsHtml(tableStars(t))}${hard ? '<i class="dot"></i>' : ""}</button>`;
-  }).join("");
-  $("legend").innerHTML = `<span>${starsHtml(3)} beheersing</span><span><i></i>lastige tafel</span>`;
-
-  const n = store.sel.length, btn = $("startBtn");
-  btn.disabled = n === 0;
-  const verb = { toets: "Start toets", oefen: "Start oefenen", race: "Start race" }[store.mode];
-  btn.textContent = n === 0 ? "Kies een of meer tafels" : `${verb} (${n} ${n === 1 ? "tafel" : "tafels"})`;
+  return `<small>${DIFFS[d]}</small>${starsHtml(catStars(C.id, d))}`;
 }
 
-grid.addEventListener("click", e => {
-  const b = e.target.closest(".t"); if (!b) return;
-  const t = +b.dataset.t, i = store.sel.indexOf(t);
-  if (i > -1) store.sel.splice(i, 1); else store.sel.push(t);
-  store.sel.sort((a, b) => a - b);
-  save(); renderHome();
-});
-$("selAll").onclick = () => { store.sel = range(level().tables); save(); renderHome(); };
-$("selNone").onclick = () => { store.sel = []; save(); renderHome(); };
-$("selWeak").onclick = () => {
-  const list = range(level().tables).map(t => [t, tableDifficulty(t)]).filter(x => x[1] !== null && x[1] >= 1.6);
-  if (!list.length) { toast("Nog geen lastige tafels. Maak eerst een paar toetsen."); return; }
-  store.sel = list.sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]).sort((a, b) => a - b);
-  save(); renderHome();
-};
-bindSeg("modeSeg", v => { store.mode = v; save(); renderHome(); });
-bindSeg("countSeg", v => { store.count = +v; save(); renderHome(); });
-$("soundBtn").onclick = () => { store.sound = !store.sound; save(); sfx.unlock(); if (store.sound) sfx.good(); renderHome(); };
-$("progressBtn").innerHTML = ICON.chart;
-$("settingsBtn").innerHTML = ICON.gear;
-$("progressBtn").onclick = () => { renderProgress(); show("progress"); };
-$("settingsBtn").onclick = () => { renderSettings(); show("settings"); };
-document.querySelectorAll(".back").forEach(b => { b.innerHTML = ICON.back; b.onclick = goHome; });
-$("startBtn").onclick = () => { sfx.unlock(); start({ mode: store.mode, tables: store.sel, count: store.count }); };
-
-function goHome() { renderHome(); show("home"); }
-
-/* ================= sessie ================= */
-let S = null;
-
-function buildPool(tables, onlyFacts, mult) {
-  if (onlyFacts) return onlyFacts.map(f => ({ t: f.t, m: f.m }));
-  const pool = [];
-  tables.forEach(t => { for (let m = 1; m <= mult; m++) pool.push({ t, m }); });
-  return pool;
-}
-const weightOf = q => { const f = getFact(q.t, q.m); return f ? f.w : 1.5; };
-
-// Gewogen trekking; recent gestelde sommen worden tijdelijk overgeslagen.
-function pick() {
-  const key = q => q.t + "x" + q.m;
-  const avoid = Math.min(S.recent.length, Math.max(0, S.pool.length - 1), 8);
-  const blocked = new Set(S.recent.slice(S.recent.length - avoid));
-  let cand = S.pool.filter(q => !blocked.has(key(q)) && (S.mode !== "toets" || S.allowRepeat || !S.asked.has(key(q))));
-  if (!cand.length) cand = S.pool.filter(q => !blocked.has(key(q)));
-  if (!cand.length) cand = S.pool;
-  const ws = cand.map(weightOf), total = ws.reduce((a, b) => a + b, 0);
-  let r = Math.random() * total;
-  for (let i = 0; i < cand.length; i++) { r -= ws[i]; if (r <= 0) return cand[i]; }
-  return cand[cand.length - 1];
+function vHome() {
+  const li = levelInfo(D.xp), dd = D.daily[dayKey()], mist = Object.keys(D.mistakes).length;
+  return `
+  <header class="top">
+    <button class="avatar-btn" data-act="go" data-to="me" aria-label="Mijn profiel">${avatarE(D.avatar)}</button>
+    <div class="hello"><b>Hoi ${esc(D.name) || "daar"}!</b><span>Level ${li.L} · ${li.title}</span><div class="xpbar"><div style="width:${li.pct * 100}%"></div></div></div>
+    ${coinPill(D.coins)}
+  </header>
+  ${dailyCard()}
+  <button class="feature ${dd ? "done" : "hot"}" data-act="daily">
+    <span class="f-ic">${ICON.bolt}</span>
+    <span class="f-txt"><b>Dagelijkse uitdaging</b><small>${dd ? `Voltooid met ${dd.pct}%. Morgen weer een nieuwe.` : "10 gemengde sommen · +30 munten"}</small></span>
+    ${dd ? `<span class="f-done">${ICON.check}</span>` : '<span class="f-go">Start</span>'}
+  </button>
+  ${mist ? `<button class="feature" data-act="mistakes"><span class="f-ic red">${ICON.box}</span><span class="f-txt"><b>Foutenbak</b><small>${mist} ${mist === 1 ? "som" : "sommen"} om te herhalen. Twee keer goed en ze zijn weg.</small></span><span class="f-go">Oefen</span></button>` : ""}
+  <h2>Wat wil je oefenen?</h2>
+  <div class="cats">${CATS.map(C => `
+    <button class="catc ${C.wide ? "wide" : ""}" data-act="cat" data-id="${C.id}" style="--c:${C.color}">
+      <span class="cat-ic ${C.sym.length > 2 ? "long" : ""}">${C.sym}</span>
+      <span class="cat-txt"><b>${C.name}</b>${catSub(C)}</span>
+    </button>`).join("")}
+  </div>`;
 }
 
-function start(o) {
-  const tables = o.onlyFacts ? uniq(o.onlyFacts.map(f => f.t)) : o.tables.slice();
-  S = {
-    mode: o.mode, tables, onlyFacts: o.onlyFacts || null,
-    total: o.mode === "toets" ? o.count : Infinity,
-    pool: buildPool(tables, o.onlyFacts, level().mult),
-    recent: [], asked: new Set(), results: [],
-    cur: null, input: "", t0: 0, locked: false, lastOk: true, lockedAt: 0, pending: null,
-    combo: 0, maxCombo: 0, goalMet: false, timer: null, endAt: 0, lastSec: null, done: false,
-    starsBefore: Object.fromEntries(tables.map(t => [t, tableStars(t)]))
-  };
-  S.allowRepeat = S.pool.length < S.total;
-  $("qtop").classList.toggle("race", S.mode === "race");
-  $("qtop").classList.remove("urgent");
-  $("barWrap").classList.toggle("hidden", S.mode === "oefen");
-  $("combo").innerHTML = "";
-  show("quiz");
-  if (S.mode === "race") {
-    S.endAt = performance.now() + RACE_SECONDS * 1000;
-    S.timer = setInterval(tickRace, 100);
+/* ================= onderdeel ================= */
+function recordKey(id) {
+  const C = CAT[id], d = catDiff(id);
+  return C.tables ? `${id}|${d}|${tablesLabel(D.sel[id] || [])}` : `${id}|${d}`;
+}
+function vCat(id) {
+  const C = CAT[id], d = catDiff(id), sel = D.sel[id] || [];
+  let info = "";
+  if (D.mode === "race") {
+    const rec = (!C.tables || sel.length) && D.records[recordKey(id)];
+    info = `Zoveel mogelijk goed in 60 seconden. ${rec ? `Jouw record: ${rec.n}.` : "Zet je eerste record neer."}`;
+  } else if (D.mode === "oefen") info = "Oefen zo lang je wilt. Foute sommen komen een paar vragen later terug.";
+  else info = C.tables ? "Kies hieronder de tafels voor je toets." : "Haal 60% voor 1 ster, 85% voor 2 en alles goed voor 3 sterren.";
+
+  let tables = "";
+  if (C.tables) {
+    const T = TBL[d];
+    tables = `<h2>Kies tafels</h2><div class="card">
+      <div class="grid ${T.tables <= 20 ? "big" : ""}" style="grid-template-columns:repeat(${T.tables <= 20 ? 5 : 8},1fr)">
+      ${range(T.tables).map(t => {
+        const df = tableDiff(id, t, d);
+        return `<button class="t ${sel.includes(t) ? "sel" : ""}" data-act="ttable" data-t="${t}" aria-label="Tafel van ${t}"><span class="n">${t}</span>${starsHtml(tableStars(id, t, d))}${df !== null && df >= 3.5 ? '<i class="dot"></i>' : ""}</button>`;
+      }).join("")}</div>
+      <div class="row mt12"><button class="btn small sec" data-act="tall">Alles</button><button class="btn small sec" data-act="tweak">Lastigste</button><button class="btn small ghost" data-act="tnone">Wissen</button></div>
+      <div class="legend"><span>${starsHtml(3)} beheersing</span><span><i></i>lastige tafel</span></div></div>`;
   }
-  next();
+  const n = sel.length, verb = { toets: "Start toets", oefen: "Start oefenen", race: "Start race" }[D.mode];
+  const disabled = C.tables && !n;
+  return `
+  <header class="hdr"><div class="title">${backBtn("home")}<h1>${C.name}</h1></div></header>
+  <div class="cat-hero" style="--c:${C.color}"><span class="cat-ic big ${C.sym.length > 2 ? "long" : ""}">${C.sym}</span><p>${C.desc}</p></div>
+  <h2>Niveau</h2>
+  ${seg("cdiff", DIFFS.map((l, i) => [i, l]), d, `data-id="${id}"`)}
+  <p class="sub small">${C.levels[d]}</p>
+  <h2>Hoe wil je oefenen?</h2>
+  ${seg("mode", [["toets", "Toets"], ["oefen", "Oefenen"], ["race", "Race"]], D.mode)}
+  ${D.mode === "toets" ? `<div class="row mt10"><span class="muted small">Aantal vragen</span><div style="flex:1">${seg("count", [[10, "10"], [25, "25"], [50, "50"]], D.count)}</div></div>` : ""}
+  <p class="sub small">${info}</p>
+  ${tables}
+  <div class="foot"><button class="btn" data-act="start" data-id="${id}" ${disabled ? "disabled" : ""}>${disabled ? "Kies een of meer tafels" : verb + (C.tables ? ` (${n} ${n === 1 ? "tafel" : "tafels"})` : "")}</button></div>`;
 }
 
-function tickRace() {
-  if (!S || S.done) return;
-  const left = Math.max(0, S.endAt - performance.now()), sec = Math.ceil(left / 1000);
-  $("qcount").textContent = fmtClock(sec);
-  $("bar").style.width = (left / (RACE_SECONDS * 1000) * 100) + "%";
-  $("qtop").classList.toggle("urgent", sec <= 10);
-  if (sec <= 5 && sec > 0 && sec !== S.lastSec) sfx.tick();
-  S.lastSec = sec;
-  if (left <= 0) { sfx.end(); finish(); }
+function startCat(id) {
+  const C = CAT[id], d = catDiff(id), tables = C.tables ? (D.sel[id] || []).slice() : undefined;
+  const label = `${C.name} · ${DIFFS[d]}${C.tables ? " · tafels " + tablesLabel(tables) : ""}`;
+  startQuiz({ kind: "cat", title: C.name, mode: D.mode, count: D.count, parts: [{ cat: id, d, tables }], recordKey: recordKey(id), recordLabel: label, bestKey: C.tables ? null : `${id}|${d}` });
 }
 
-function next() {
-  if (S.done) return;
-  clearTimeout(S.pending); S.pending = null;
-  if (S.results.length >= S.total) { finish(); return; }
-  const q = pick(), k = q.t + "x" + q.m;
-  S.cur = q; S.input = ""; S.locked = false;
-  S.recent.push(k); S.asked.add(k);
-  $("qtext").textContent = q.m + " × " + q.t + " =";
-  $("ans").textContent = "";
-  $("fb").className = "fb"; $("fb").innerHTML = "";
-  updateTop();
-  S.t0 = performance.now();
-}
-
-function updateTop() {
-  const done = S.results.length, good = S.results.filter(r => r.ok).length;
-  if (S.mode === "toets") {
-    $("qcount").textContent = "Vraag " + Math.min(done + 1, S.total) + " / " + S.total;
-    $("bar").style.width = (done / S.total * 100) + "%";
-  } else if (S.mode === "oefen") {
-    $("qcount").textContent = done + " gedaan";
-  } else tickRace();
-  $("qscore").textContent = good + " goed";
-}
-
-function showCombo() {
-  const el = $("combo");
-  if (S.combo >= 3) el.innerHTML = `<span class="${S.combo % 5 === 0 ? "pop" : ""}">${ICON.flame}${S.combo} op rij</span>`;
-  else el.innerHTML = "";
-}
-
-function submit() {
-  if (S.locked || S.input === "" || S.done) return;
-  S.locked = true; S.lockedAt = performance.now();
-  const q = S.cur, val = parseInt(S.input, 10), good = q.t * q.m;
-  const secs = (performance.now() - S.t0) / 1000, ok = val === good;
-  const res = recordAnswer(q.t, q.m, ok, secs);
-  S.results.push({ t: q.t, m: q.m, given: val, ok, secs });
-  S.lastOk = ok;
-
-  const fb = $("fb");
-  if (ok) {
-    S.combo++; S.maxCombo = Math.max(S.maxCombo, S.combo);
-    if (S.combo > store.bestCombo) { store.bestCombo = S.combo; save(); }
-    fb.className = "fb good"; fb.textContent = rnd(PRAISE);
-    if (S.combo >= 5 && S.combo % 5 === 0) sfx.combo(); else sfx.good();
-  } else {
-    S.combo = 0;
-    fb.className = "fb bad";
-    fb.innerHTML = `Bijna! ${q.m} × ${q.t} = ${good}<small>Tik om verder te gaan</small>`;
-    sfx.bad();
-  }
-  showCombo();
-  if (res.goalJustMet) {
-    S.goalMet = true;
-    setTimeout(() => { confetti(); sfx.win(); toast("Dagdoel gehaald!"); }, 150);
-  }
-  updateTop();
-  const delay = ok ? (S.mode === "race" ? 250 : 600) : (S.mode === "race" ? 1100 : 2200);
-  S.pending = setTimeout(next, delay);
-}
-
-/* ---------- toetsenbord ---------- */
-const pad = $("pad");
-["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "ok"].forEach(k => {
-  const b = document.createElement("button");
-  b.dataset.k = k;
-  b.textContent = k === "del" ? "⌫" : k === "ok" ? "OK" : k;
-  if (k === "ok") b.className = "ok";
-  if (k === "del") b.className = "del";
-  b.setAttribute("aria-label", k === "del" ? "Wissen" : k === "ok" ? "Bevestigen" : k);
-  pad.appendChild(b);
-});
-
-function press(k) {
-  if (!S || S.done) return;
-  if (S.locked) {
-    if (!S.pending) return;
-    // Na een fout: tik om door te gaan (na een korte pauze, zodat je het antwoord ziet).
-    if (!S.lastOk) { if (performance.now() - S.lockedAt > 500) next(); return; }
-    // Na een goed antwoord: direct door, en het getypte cijfer telt mee voor de volgende som.
-    next();
-    if (k === "ok" || k === "del") return;
-  }
-  if (k === "ok") return submit();
-  if (k === "del") S.input = S.input.slice(0, -1);
-  else if (S.input.length < 4) S.input += k;
-  $("ans").textContent = S.input;
-}
-pad.addEventListener("pointerdown", e => {
-  const b = e.target.closest("button"); if (!b) return;
-  e.preventDefault(); press(b.dataset.k);
-});
-$("fb").addEventListener("pointerdown", () => { if (S && S.locked && !S.lastOk) press("ok"); });
-document.addEventListener("keydown", e => {
-  if ($("quiz").classList.contains("hidden")) return;
-  if (/^[0-9]$/.test(e.key)) press(e.key);
-  else if (e.key === "Backspace") press("del");
-  else if (e.key === "Enter") press("ok");
-});
-
-$("stopBtn").onclick = () => {
-  if (S.mode === "toets" && S.results.length < S.total && !confirm("Toets stoppen? Je ziet dan het resultaat tot nu toe.")) return;
-  if (S.mode === "race" && !confirm("Race stoppen? Dit telt niet als record.")) return;
-  S.aborted = S.mode === "race";
-  finish();
-};
-
-/* ================= resultaat ================= */
-let lastOpts = null;
-
-function finish() {
-  if (S.done) return;
-  S.done = true;
-  clearInterval(S.timer); clearTimeout(S.pending);
-  const r = S.results, good = r.filter(x => x.ok).length, bad = r.length - good;
-  const avg = r.length ? r.reduce((s, x) => s + x.secs, 0) / r.length : 0;
-
-  $("resTitle").textContent = { toets: "Toets klaar", oefen: "Goed geoefend", race: "Tijd is om!" }[S.mode];
-  if (S.mode === "race") {
-    $("resScore").textContent = good;
-    $("resScoreSub").textContent = `goed in ${RACE_SECONDS} seconden`;
-  } else {
-    $("resScore").textContent = r.length ? Math.round(good / r.length * 100) + "%" : "–";
-    $("resScoreSub").textContent = r.length ? `${good} van de ${r.length} goed` : "";
-  }
-  $("resGood").textContent = good;
-  $("resBad").textContent = bad;
-  $("resTime").textContent = fmtSec(avg);
-
-  // hoogtepunten
-  const hl = [];
-  let party = false;
-  if (S.mode === "race" && !S.aborted && good > 0) {
-    const key = recordKey(S.tables), prev = store.records[key];
-    if (!prev || good > prev.n) {
-      store.records[key] = { n: good, d: dayKey(), level: store.level, tables: tablesLabel(S.tables) };
-      save();
-      hl.push(`<div class="hl gold">${ICON.trophy}${prev ? `Nieuw record! Vorige was ${prev.n}.` : "Eerste record neergezet!"}</div>`);
-      party = !!prev;
-    } else {
-      hl.push(`<div class="hl">${ICON.trophy}Record met deze tafels: ${prev.n}. Nog ${prev.n - good + 1} voor een nieuw record.</div>`);
-    }
-  }
-  S.tables.forEach(t => {
-    const before = S.starsBefore[t] || 0, after = tableStars(t);
-    if (after > before) {
-      hl.push(`<div class="hl gold">Tafel van ${t}: ${after === 1 ? "eerste ster" : after + " sterren"}!${starsHtml(after)}</div>`);
-      party = true;
-    }
+function startDaily() {
+  const k = dayKey(), rng = seeded(k + "|" + D.diff);
+  setRng(rng);
+  const fixed = range(10).map(i => {
+    const id = MIXABLE[(Math.floor(rng() * MIXABLE.length) + i) % MIXABLE.length];
+    return CAT[id].gen(D.diff);
   });
-  if (S.goalMet) {
-    const s = streaks();
-    hl.push(`<div class="hl green">${ICON.check}Dagdoel gehaald. Reeks: ${s.current} ${s.current === 1 ? "dag" : "dagen"}.</div>`);
-  }
-  if (S.maxCombo >= 5) hl.push(`<div class="hl">${ICON.flame.replace("<svg", '<svg style="color:var(--flame)"')}${S.maxCombo} op rij goed${S.maxCombo >= store.bestCombo ? ", je beste ooit" : ""}.</div>`);
-  $("resHighlights").innerHTML = hl.join("");
-
-  // fouten
-  const wrong = r.filter(x => !x.ok);
-  $("resWrongWrap").classList.toggle("hidden", !wrong.length);
-  $("resWrong").innerHTML = wrong.map(x =>
-    `<div class="li"><span>${x.m} × ${x.t}</span><span><span class="x">${x.given}</span> &nbsp;→&nbsp; <span class="c">${x.t * x.m}</span></span></div>`
-  ).join("");
-
-  // lastigste sommen binnen deze tafels
-  const mult = level().mult, weak = [];
-  S.tables.forEach(t => { for (let m = 1; m <= mult; m++) { const f = getFact(t, m); if (f && f.n && f.w >= 3) weak.push({ t, m, w: f.w }); } });
-  weak.sort((a, b) => b.w - a.w);
-  const weakTop = weak.slice(0, 12);
-  $("resWeakWrap").classList.toggle("hidden", !weakTop.length);
-  $("resWeak").innerHTML = weakTop.map(x => `<span class="chip">${x.m} × ${x.t}</span>`).join("");
-
-  const seen = new Set(), retry = [];
-  wrong.concat(weakTop).forEach(f => { const k = f.t + "x" + f.m; if (!seen.has(k)) { seen.add(k); retry.push({ t: f.t, m: f.m }); } });
-  $("retryWrong").classList.toggle("hidden", !retry.length);
-  $("retryWrong").onclick = () => start({ mode: "toets", onlyFacts: retry, count: Math.max(10, Math.min(25, retry.length * 2)) });
-
-  lastOpts = { mode: S.mode, tables: S.tables, onlyFacts: S.onlyFacts, count: S.total === Infinity ? store.count : S.total };
-  $("again").textContent = { toets: "Zelfde toets opnieuw", oefen: "Verder oefenen", race: "Nog een race" }[S.mode];
-
-  show("result");
-  if (party && !S.goalMet) setTimeout(() => { confetti(); sfx.win(); }, 200);
+  setRng(null);
+  startQuiz({ kind: "daily", title: "Dagelijkse uitdaging", mode: "toets", fixed, parts: [] });
 }
-$("again").onclick = () => start(lastOpts);
-$("resHome").onclick = goHome;
+function startMistakes() {
+  const items = Object.values(D.mistakes);
+  if (!items.length) return;
+  startQuiz({ kind: "mistakes", title: "Foutenbak", mode: "toets", count: Math.min(20, Math.max(5, items.length)), parts: [{ items }] });
+}
 
-/* ================= voortgang ================= */
-function renderProgress() {
-  const L = level(), s = streaks();
-  let n = 0, ok = 0;
-  Object.values(store.days).forEach(d => { n += d.n; ok += d.ok; });
-  const stars = range(L.tables).reduce((a, t) => a + tableStars(t), 0);
+/* ================= eigen toetsen ================= */
+function partsLabel(parts) {
+  return parts.map(p => CAT[p.cat].name + (p.tables ? ` (${tablesLabel(p.tables)})` : "") + ` · ${DIFFS[p.d].toLowerCase()}`).join(", ");
+}
+function testMeta(t) { return `${t.count} vragen${t.limit ? ` · ${t.limit} s per som` : ""}`; }
+
+function vTests() {
+  const mine = D.tests.map(t => `
+    <div class="tcard">
+      <div class="tc-top"><b>${esc(t.name)}</b>${t.best ? `<span class="pill">${ICON.trophy}${t.best.pct}%</span>` : ""}</div>
+      <small>${esc(partsLabel(t.parts))}</small><small class="muted">${testMeta(t)}</small>
+      <div class="tc-act">
+        <button class="btn small" data-act="playtest" data-id="${t.id}">${ICON.play}Start</button>
+        <button class="icon-btn sm" data-act="edittest" data-id="${t.id}" aria-label="Bewerken">${ICON.edit}</button>
+        <button class="icon-btn sm" data-act="sharetest" data-id="${t.id}" aria-label="Delen">${ICON.share}</button>
+        <button class="icon-btn sm" data-act="deltest" data-id="${t.id}" aria-label="Verwijderen">${ICON.trash}</button>
+      </div>
+    </div>`).join("");
+  return `
+  <header class="hdr"><h1>Mijn toetsen</h1>${coinPill(D.coins)}</header>
+  <p class="sub">Stel je eigen toets samen uit alle onderdelen. Handig om te oefenen voor een echte toets, of om te delen met een klasgenoot.</p>
+  <button class="btn" data-act="newtest">${ICON.plus}Nieuwe toets maken</button>
+  ${D.tests.length ? `<h2>Jouw toetsen</h2><div class="tlist">${mine}</div>` : `<div class="empty-card">Je hebt nog geen eigen toetsen. Maak er een, of begin met een voorbeeldtoets hieronder.</div>`}
+  <h2>Voorbeeldtoetsen</h2>
+  <div class="tlist">${PRESETS.map((p, i) => `
+    <div class="tcard">
+      <div class="tc-top"><b>${p.name}</b></div>
+      <small>${partsLabel(p.parts)}</small><small class="muted">${testMeta(p)}</small>
+      <div class="tc-act"><button class="btn small" data-act="playpreset" data-i="${i}">${ICON.play}Start</button><button class="btn small sec" data-act="addpreset" data-i="${i}">${ICON.plus}Naar mijn toetsen</button></div>
+    </div>`).join("")}</div>`;
+}
+
+function newDraft(t) {
+  const parts = {};
+  (t ? t.parts : []).forEach(p => { parts[p.cat] = { d: p.d, tables: p.tables ? p.tables.slice() : undefined }; });
+  return { id: t ? t.id : null, name: t ? t.name : "", parts, count: t ? t.count : 20, limit: t ? t.limit : 0 };
+}
+
+function vBuilder() {
+  const dr = state.draft;
+  const rows = CATS.filter(C => C.id !== "mix").map(C => {
+    const p = dr.parts[C.id], on = !!p;
+    let body = "";
+    if (on) {
+      body = `<div class="part-b">${seg("pdiff", DIFFS.map((l, i) => [i, l]), p.d, `data-cat="${C.id}"`)}<small class="muted">${C.levels[p.d]}</small>`;
+      if (C.tables) {
+        const T = TBL[p.d];
+        body += `<div class="grid mini mt8" style="grid-template-columns:repeat(${T.tables <= 20 ? 10 : 10},1fr)">${range(T.tables).map(t =>
+          `<button class="t ${p.tables.includes(t) ? "sel" : ""}" data-act="ptable" data-cat="${C.id}" data-t="${t}"><span class="n">${t}</span></button>`).join("")}</div>
+          <div class="row mt8"><button class="btn small sec" data-act="pall" data-cat="${C.id}">Alles</button><button class="btn small ghost" data-act="pnone" data-cat="${C.id}">Wissen</button></div>`;
+      }
+      body += "</div>";
+    }
+    return `<div class="part ${on ? "on" : ""}" style="--c:${C.color}">
+      <button class="part-h" data-act="ptoggle" data-cat="${C.id}"><span class="cat-ic sm ${C.sym.length > 2 ? "long" : ""}">${C.sym}</span><b>${C.name}</b><span class="chk">${on ? ICON.check : ""}</span></button>${body}</div>`;
+  }).join("");
+  return `
+  <header class="hdr"><div class="title">${backBtn("tests")}<h1>${dr.id ? "Toets bewerken" : "Toets maken"}</h1></div></header>
+  <label class="lbl" for="tname">Naam van je toets</label>
+  <input class="input" id="tname" maxlength="40" value="${esc(dr.name)}" placeholder="Bijvoorbeeld: Toets hoofdstuk 4" autocomplete="off">
+  <h2>Wat moet erin?</h2>
+  <p class="sub small">Kies een of meer onderdelen. De sommen komen door elkaar.</p>
+  <div class="parts">${rows}</div>
+  <h2>Aantal vragen</h2>
+  ${seg("dcount", [[10, "10"], [20, "20"], [25, "25"], [50, "50"]], dr.count)}
+  <h2>Tijd per som</h2>
+  ${seg("dlimit", [[0, "Geen"], [20, "20 s"], [10, "10 s"], [5, "5 s"]], dr.limit)}
+  <div class="foot"><button class="btn" data-act="savetest">Toets opslaan</button></div>`;
+}
+
+function saveDraft() {
+  const dr = state.draft;
+  const parts = Object.entries(dr.parts).map(([cat, p]) => ({ cat, d: p.d, ...(CAT[cat].tables ? { tables: p.tables.length ? p.tables.slice().sort((a, b) => a - b) : range(TBL[p.d].tables) } : {}) }));
+  if (!parts.length) { toast("Kies minstens één onderdeel", "bad"); return; }
+  const name = dr.name.trim() || `Mijn toets ${D.tests.length + 1}`;
+  if (dr.id) Object.assign(D.tests.find(t => t.id === dr.id), { name, parts, count: dr.count, limit: dr.limit });
+  else D.tests.unshift({ id: "t" + Date.now().toString(36), name, parts, count: dr.count, limit: dr.limit, best: null });
+  showEvents(checkBadges({}));
+  save(); toast("Toets opgeslagen", "good"); go("tests");
+}
+
+function playTest(t, testId) {
+  startQuiz({ kind: "custom", testId, title: t.name, mode: "toets", count: t.count, qLimit: t.limit, parts: t.parts.map(p => ({ ...p })) });
+}
+
+// Delen via link: de toets zit in de URL (#t=...).
+const b64e = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)));
+async function shareTest(t) {
+  const payload = b64e(JSON.stringify({ n: t.name, p: t.parts, c: t.count, l: t.limit }));
+  const url = location.origin + location.pathname + "#t=" + payload;
+  try {
+    if (navigator.share) { await navigator.share({ title: t.name, text: `Oefen mijn toets "${t.name}" in Rekenmeester`, url }); return; }
+  } catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(url); toast("Link gekopieerd", "good"); }
+  catch (e) { prompt("Kopieer deze link:", url); }
+}
+function importFromHash() {
+  const m = location.hash.match(/^#t=(.+)$/);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname);
+  try {
+    const o = JSON.parse(b64d(m[1]));
+    const parts = (o.p || []).filter(p => CAT[p.cat] && p.cat !== "mix" && [0, 1, 2].includes(p.d)).map(p => ({ cat: p.cat, d: p.d, ...(CAT[p.cat].tables ? { tables: (p.tables || []).filter(t => Number.isInteger(t) && t >= 1 && t <= TBL[p.d].tables) } : {}) }));
+    if (!parts.length) return;
+    const name = String(o.n || "Gedeelde toets").slice(0, 40);
+    if (confirm(`Toets "${name}" toevoegen aan je toetsen?`)) {
+      D.tests.unshift({ id: "t" + Date.now().toString(36), name, parts, count: [10, 20, 25, 50].includes(o.c) ? o.c : 20, limit: [0, 5, 10, 20].includes(o.l) ? o.l : 0, best: null });
+      save(); toast("Toets toegevoegd", "good"); state.screen = "tests";
+    }
+  } catch (e) { toast("Deze link kon niet gelezen worden", "bad"); }
+}
+
+/* ================= winkel ================= */
+function buyBtn(kind, id, price) {
+  const can = D.coins >= price;
+  return `<button class="btn small buy" data-act="buy" data-kind="${kind}" data-id="${id}" ${can ? "" : "disabled"}>${ICON.coin}${price}</button>`;
+}
+function vShop() {
+  const tab = state.shopTab;
+  let body = "";
+  if (tab === "theme") {
+    body = `<div class="shop-grid">${THEMES.map(t => {
+      const owned = D.owned.theme.includes(t.id), active = D.theme === t.id;
+      return `<div class="item ${active ? "active" : ""}"><div class="swatch" style="--a:${t.l};--b:${t.d}"><span></span><span></span></div><b>${t.name}</b>
+        ${active ? '<span class="pill on">In gebruik</span>' : owned ? `<button class="btn small sec" data-act="usetheme" data-id="${t.id}">Gebruik</button>` : buyBtn("theme", t.id, t.price)}</div>`;
+    }).join("")}</div>`;
+  } else if (tab === "avatar") {
+    body = `<div class="shop-grid av">${AVATARS.map(a => {
+      const owned = D.owned.avatar.includes(a.id), active = D.avatar === a.id;
+      return `<div class="item ${active ? "active" : ""}"><div class="av-big">${a.e}</div>
+        ${active ? '<span class="pill on">Jij</span>' : owned ? `<button class="btn small sec" data-act="useavatar" data-id="${a.id}">Kies</button>` : buyBtn("avatar", a.id, a.price)}</div>`;
+    }).join("")}</div>`;
+  } else {
+    const ic = { joker: ICON.wand, time: ICON.clock, freeze: ICON.shield };
+    body = `<div class="tlist">${POWERUPS.map(p => `
+      <div class="pu"><span class="pu-ic">${ic[p.id]}</span><span class="pu-txt"><b>${p.name}</b><small>${p.desc}</small><small class="muted">Je hebt er ${D.inv[p.id]}</small></span>${buyBtn("power", p.id, p.price)}</div>`).join("")}</div>`;
+  }
+  return `
+  <header class="hdr"><h1>Winkel</h1>${coinPill(D.coins, false)}</header>
+  <p class="sub">Verdien munten met goede antwoorden, reeksen op rij, je dagdoel, uitdagingen, sterren en badges.</p>
+  ${seg("shoptab", [["theme", "Thema's"], ["avatar", "Avatars"], ["power", "Power-ups"]], tab)}
+  <div class="mt12">${body}</div>`;
+}
+function buy(kind, id) {
+  const list = kind === "theme" ? THEMES : kind === "avatar" ? AVATARS : POWERUPS;
+  const it = list.find(x => x.id === id);
+  if (!it || D.coins < it.price) return;
+  D.coins -= it.price;
+  if (kind === "theme") { D.owned.theme.push(id); D.theme = id; applyTheme(); }
+  else if (kind === "avatar") { D.owned.avatar.push(id); D.avatar = id; }
+  else D.inv[id]++;
+  sfx.coin();
+  toast(kind === "power" ? `${it.name} gekocht` : "Gekocht en in gebruik", "coin");
+  showEvents(checkBadges({ bought: true }));
+  save(); render();
+}
+
+/* ================= badges ================= */
+function vBadges() {
+  const got = BADGES.filter(b => D.badges[b.id]).length;
+  return `
+  <header class="hdr"><h1>Badges</h1>${coinPill(D.coins)}</header>
+  <p class="sub">${got} van de ${BADGES.length} verdiend. Elke badge levert munten op.</p>
+  <div class="bar"><div style="width:${(got / BADGES.length) * 100}%"></div></div>
+  <div class="badges mt12">${BADGES.map(b => {
+    const has = D.badges[b.id];
+    return `<div class="badge ${has ? "got" : ""}"><div class="b-ic">${has ? b.ic : ICON.lock}</div><b>${b.name}</b><small>${b.desc}</small>
+      <span class="b-rw">${has ? keyNL(has) : `${ICON.coin}${b.reward}`}</span></div>`;
+  }).join("")}</div>`;
+}
+
+/* ================= ik / voortgang ================= */
+function vMe() {
+  const li = levelInfo(D.xp), s = streaks();
   const tiles = [
-    [s.current, "reeks nu"], [s.longest, "langste reeks"], [store.bestCombo, "meeste op rij"],
-    [n, "sommen totaal"], [n ? Math.round(ok / n * 100) + "%" : "–", "goed"], [stars + "/" + L.tables * 3, "sterren"]
+    [s.current, "dagen reeks"], [s.longest, "langste reeks"], [D.bestCombo, "meeste op rij"],
+    [D.stats.correct, "sommen goed"], [D.stats.total ? Math.round((D.stats.correct / D.stats.total) * 100) + "%" : "–", "goed"], [totalStars(), "sterren"]
   ];
-  $("progTiles").innerHTML = tiles.map(([v, l]) => `<div class="stat"><b>${v}</b><small>${l}</small></div>`).join("");
-
-  renderChart();
-
-  const recs = Object.values(store.records).sort((a, b) => b.n - a.n).slice(0, 5);
-  $("records").innerHTML = recs.length
-    ? recs.map(r => `<div class="li"><span>${(LEVELS[r.level] || L).name} · tafels ${r.tables}</span><b>${r.n}</b></div>`).join("")
-    : '<div class="empty">Nog geen records. Probeer de Race-modus.</div>';
-
-  const sg = $("starGrid");
-  sg.classList.toggle("big", L.tables <= 20);
-  sg.style.gridTemplateColumns = `repeat(${L.tables <= 20 ? 5 : 8},1fr)`;
-  sg.innerHTML = range(L.tables).map(t => `<div class="t" style="cursor:default"><span class="n">${t}</span>${starsHtml(tableStars(t))}</div>`).join("");
+  const catRows = CATS.filter(C => D.stats.cats[C.id] && D.stats.cats[C.id].n).map(C => {
+    const c = D.stats.cats[C.id], p = Math.round((c.ok / c.n) * 100);
+    return `<div class="crow"><span class="cat-ic xs ${C.sym.length > 2 ? "long" : ""}" style="--c:${C.color}">${C.sym}</span><span class="crow-n">${C.name}<small>${c.n} ${c.n === 1 ? "som" : "sommen"}</small></span><span class="crow-bar"><i style="width:${p}%"></i></span><b>${p}%</b></div>`;
+  }).join("");
+  const recs = Object.values(D.records).sort((a, b) => b.n - a.n).slice(0, 6);
+  const dT = catDiff("tafels"), T = TBL[dT];
+  return `
+  <header class="hdr"><h1>Ik</h1><div class="row"><button class="icon-btn" data-act="go" data-to="profiles" aria-label="Profielen">${ICON.users}</button><button class="icon-btn" data-act="go" data-to="settings" aria-label="Instellingen">${ICON.gear}</button></div></header>
+  <div class="card me-card">
+    <div class="avatar-xl">${avatarE(D.avatar)}</div>
+    <div class="me-txt"><b>${esc(D.name) || "Speler"}</b><span>Level ${li.L} · ${li.title}</span>
+      <div class="xpbar"><div style="width:${li.pct * 100}%"></div></div><small class="muted">Nog ${li.toNext} XP tot level ${li.L + 1}</small></div>
+  </div>
+  <div class="row mt12 inv"><span class="pill">${ICON.coin}${D.coins} munten</span><span class="pill">${ICON.wand}${D.inv.joker} ${D.inv.joker === 1 ? "joker" : "jokers"}</span><span class="pill">${ICON.clock}${D.inv.time}× extra tijd</span><span class="pill">${ICON.shield}${D.inv.freeze} ${D.inv.freeze === 1 ? "beschermer" : "beschermers"}</span></div>
+  <div class="tiles mt12">${tiles.map(([v, l]) => `<div class="stat"><b>${v}</b><small>${l}</small></div>`).join("")}</div>
+  <h2>Sommen per dag</h2>
+  <div class="card chart-card" id="chartCard"><div id="chart"></div><div class="tip hidden" id="tip"></div>
+    <details><summary>Bekijk als tabel</summary><div id="chartTable"></div></details></div>
+  <h2>Per onderdeel</h2>
+  ${catRows ? `<div class="card">${catRows}</div>` : '<div class="empty-card">Nog niks geoefend. Kies een onderdeel op het startscherm.</div>'}
+  <h2>Race-records</h2>
+  <div class="tlist">${recs.length ? recs.map(r => `<div class="li"><span>${esc(r.label || "")}</span><b>${r.n}</b></div>`).join("") : '<div class="empty-card">Nog geen records. Probeer de Race-modus.</div>'}</div>
+  <h2>Sterren tafels (${DIFFS[dT].toLowerCase()})</h2>
+  <div class="card"><div class="grid ${T.tables <= 20 ? "big" : ""}" style="grid-template-columns:repeat(${T.tables <= 20 ? 5 : 8},1fr)">
+    ${range(T.tables).map(t => `<div class="t static"><span class="n">${t}</span>${starsHtml(tableStars("tafels", t, dT))}</div>`).join("")}</div>
+    <p class="muted small mt10">1 ster: de helft van de sommen zit erin. 2 sterren: bijna alles. 3 sterren: alles goed en snel, gemiddeld binnen 3 seconden.</p></div>`;
 }
 
 function renderChart() {
-  const DAYS = 14, WD = ["zo", "ma", "di", "wo", "do", "vr", "za"];
-  const MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
-  const data = [];
+  const DAYS = 14, data = [];
   for (let i = DAYS - 1; i >= 0; i--) {
     const d = new Date(); d.setDate(d.getDate() - i);
-    const v = store.days[dayKey(d)] || { n: 0, ok: 0 };
-    data.push({ d, n: v.n, ok: v.ok, today: i === 0 });
+    const v = D.days[dayKey(d)] || { n: 0, ok: 0 };
+    data.push({ d, n: v.n, ok: v.ok, frozen: v.frozen, today: i === 0 });
   }
-  const W = 340, H = 180, pl = 30, pr = 6, pt = 12, pb = 24, pw = W - pl - pr, ph = H - pt - pb;
-  const max = Math.max(store.goal, ...data.map(x => x.n));
+  const goal = D.settings.goal, W = 340, H = 180, pl = 30, pr = 6, pt = 12, pb = 24, pw = W - pl - pr, ph = H - pt - pb;
+  const max = Math.max(goal, ...data.map(x => x.n));
   const step = max <= 50 ? 10 : max <= 120 ? 25 : max <= 300 ? 50 : 100;
-  const yMax = Math.ceil(max * 1.1 / step) * step;
-  const y = v => pt + ph - v / yMax * ph, base = pt + ph;
-  const bw = pw / DAYS, barW = Math.min(14, bw * 0.55);
-
+  const yMax = Math.ceil((max * 1.1) / step) * step;
+  const y = v => pt + ph - (v / yMax) * ph, base = pt + ph, bw = pw / DAYS, barW = Math.min(14, bw * 0.55);
   let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Aantal sommen per dag, laatste 14 dagen">`;
   [0, yMax / 2, yMax].forEach(v => {
-    svg += `<line class="gridl" x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}"/>`;
-    svg += `<text x="${pl - 6}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`;
+    svg += `<line class="gridl" x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}"/><text x="${pl - 6}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`;
   });
   data.forEach((p, i) => {
     const cx = pl + i * bw + bw / 2;
@@ -451,56 +386,279 @@ function renderChart() {
     }
     if (i % 2 === (DAYS - 1) % 2) svg += `<text x="${cx}" y="${H - 6}" text-anchor="middle" class="${p.today ? "today" : ""}">${p.today ? "vandaag" : p.d.getDate()}</text>`;
   });
-  svg += `<line class="goal" pointer-events="none" x1="${pl}" x2="${W - pr}" y1="${y(store.goal)}" y2="${y(store.goal)}"/>`;
-  svg += `<text x="${pl + 4}" y="${y(store.goal) - 5}" text-anchor="start">dagdoel ${store.goal}</text>`;
-  svg += "</svg>";
+  svg += `<line class="goal" pointer-events="none" x1="${pl}" x2="${W - pr}" y1="${y(goal)}" y2="${y(goal)}"/><text x="${pl + 4}" y="${y(goal) - 5}">dagdoel ${goal}</text></svg>`;
   $("chart").innerHTML = svg;
 
-  const label = p => `${WD[p.d.getDay()]} ${p.d.getDate()} ${MONTHS[p.d.getMonth()]}`;
   const tip = $("tip"), card = $("chartCard");
   const showTip = i => {
     const p = data[i], hit = card.querySelector(`.hit[data-i="${i}"]`);
     card.querySelectorAll(".hit").forEach(h => h.classList.toggle("active", h === hit));
-    tip.textContent = `${label(p)} · ${p.n} ${p.n === 1 ? "som" : "sommen"}` + (p.n ? ` · ${Math.round(p.ok / p.n * 100)}% goed` : "");
-    const hb = hit.getBoundingClientRect(), cb = card.getBoundingClientRect();
+    tip.textContent = `${dateNL(p.d)} · ${p.n} ${p.n === 1 ? "som" : "sommen"}` + (p.n ? ` · ${Math.round((p.ok / p.n) * 100)}% goed` : "") + (p.frozen ? " · beschermd" : "");
     tip.classList.remove("hidden");
-    const half = tip.offsetWidth / 2;
-    const left = Math.max(half + 4, Math.min(cb.width - half - 4, hb.left - cb.left + hb.width / 2));
-    tip.style.left = left + "px";
-    tip.style.top = (hb.top - cb.top + 4) + "px";
+    const hb = hit.getBoundingClientRect(), cb = card.getBoundingClientRect(), half = tip.offsetWidth / 2;
+    tip.style.left = Math.max(half + 4, Math.min(cb.width - half - 4, hb.left - cb.left + hb.width / 2)) + "px";
+    tip.style.top = hb.top - cb.top + 4 + "px";
   };
   card.querySelectorAll(".hit").forEach(h => {
     h.addEventListener("pointerenter", () => showTip(+h.dataset.i));
     h.addEventListener("pointerdown", () => showTip(+h.dataset.i));
   });
   $("chart").onpointerleave = () => { tip.classList.add("hidden"); card.querySelectorAll(".hit").forEach(h => h.classList.remove("active")); };
-
   $("chartTable").innerHTML = "<table><tr><th>Dag</th><th class='num'>Sommen</th><th class='num'>Goed</th></tr>" +
-    data.slice().reverse().map(p => `<tr><td>${label(p)}</td><td class="num">${p.n}</td><td class="num">${p.n ? Math.round(p.ok / p.n * 100) + "%" : "–"}</td></tr>`).join("") +
-    "</table>";
+    data.slice().reverse().map(p => `<tr><td>${dateNL(p.d)}</td><td class="num">${p.n}</td><td class="num">${p.n ? Math.round((p.ok / p.n) * 100) + "%" : "–"}</td></tr>`).join("") + "</table>";
 }
 
 /* ================= instellingen ================= */
-function renderSettings() {
-  levelCards("setLevels", id => { setLevel(id); renderSettings(); toast("Niveau: " + LEVELS[id].name); });
-  setSeg("goalSeg", store.goal);
-  setSeg("soundSeg", store.sound ? 1 : 0);
+function vSettings() {
+  const st = D.settings;
+  return `
+  <header class="hdr"><div class="title">${backBtn("me")}<h1>Instellingen</h1></div></header>
+  <h2>Profiel</h2>
+  <label class="lbl" for="sname">Naam</label>
+  <input class="input" id="sname" maxlength="20" value="${esc(D.name)}" autocomplete="off">
+  <label class="lbl mt12">Avatar</label>
+  <div class="av-row">${D.owned.avatar.map(id => `<button class="av-pick ${D.avatar === id ? "on" : ""}" data-act="useavatar" data-id="${id}">${avatarE(id)}</button>`).join("")}</div>
+  <p class="muted small">Meer avatars vind je in de winkel.</p>
+  <h2>Standaardniveau</h2>
+  ${seg("set", DIFFS.map((l, i) => [i, l]), D.diff, 'data-key="diff"')}
+  <p class="sub small">Zet alle onderdelen op dit niveau. Per onderdeel kun je het daarna nog aanpassen.</p>
+  <h2>Dagdoel</h2>
+  ${seg("set", [[25, "25"], [50, "50"], [100, "100"], [200, "200"]], st.goal, 'data-key="goal"')}
+  <h2>Geluid</h2>
+  ${seg("set", [["true", "Aan"], ["false", "Uit"]], st.sound, 'data-key="sound"')}
+  <h2>Trillen bij een fout</h2>
+  ${seg("set", [["true", "Aan"], ["false", "Uit"]], st.vibrate, 'data-key="vibrate"')}
+  <p class="sub small">Werkt op Android. iPhones laten websites niet trillen.</p>
+  <h2>Weergave</h2>
+  ${seg("set", [["auto", "Automatisch"], ["light", "Licht"], ["dark", "Donker"]], st.dark, 'data-key="dark"')}
+  <h2>Toetsenbord</h2>
+  ${seg("set", [["phone", "1 2 3 bovenaan"], ["calc", "7 8 9 bovenaan"]], st.keypad, 'data-key="keypad"')}
+  <h2>Gegevens</h2>
+  <p class="sub small">Je voortgang staat alleen op dit apparaat. Er gaat niets naar internet. Maak een back-up als je van telefoon wisselt.</p>
+  <div class="stack">
+    <button class="btn sec" data-act="export">${ICON.down}Back-up maken</button>
+    <button class="btn sec" data-act="import">${ICON.up}Back-up terugzetten</button>
+    <button class="btn danger" data-act="reset">Voortgang van dit profiel wissen</button>
+    ${meta.profiles.length > 1 ? '<button class="btn danger" data-act="delprofile">Dit profiel verwijderen</button>' : ""}
+  </div>
+  <p class="muted small center mt16">Rekenmeester 2.0</p>`;
 }
-bindSeg("goalSeg", v => { store.goal = +v; save(); renderSettings(); });
-bindSeg("soundSeg", v => { store.sound = v === "1"; save(); sfx.unlock(); if (store.sound) sfx.good(); renderSettings(); });
-$("resetBtn").onclick = () => {
-  if (confirm("Weet je het zeker? Alle sterren, records, reeksen en statistieken worden gewist.")) { resetAll(); toast("Voortgang gewist"); goHome(); }
+
+function vProfiles() {
+  return `
+  <header class="hdr"><div class="title">${backBtn("me")}<h1>Profielen</h1></div></header>
+  <p class="sub">Elk profiel heeft zijn eigen voortgang, munten en badges. Handig als je de app deelt met broers, zussen of klasgenoten.</p>
+  <div class="tlist">${meta.profiles.map(p => {
+    const li = levelInfo(p.xp || 0), active = p.id === meta.active;
+    return `<button class="prof ${active ? "on" : ""}" data-act="switchprof" data-id="${p.id}"><span class="av-md">${avatarE(p.avatar)}</span><span class="prof-t"><b>${esc(p.name) || "Nieuw profiel"}</b><small>Level ${li.L} · ${li.title}</small></span>${active ? '<span class="pill on">Actief</span>' : ""}</button>`;
+  }).join("")}</div>
+  <div class="foot"><button class="btn" data-act="newprofile">${ICON.plus}Nieuw profiel</button></div>`;
+}
+
+/* ================= welkom ================= */
+function vOnboard() {
+  const ob = state.ob;
+  if (ob.step === 0) return `
+    <div class="onb-hero"><img src="icon-192.png" alt="" class="logo"><h1>Welkom bij Rekenmeester</h1>
+    <p class="sub">${D.migrated ? "Er is een nieuwe versie! Je oude voortgang met de tafels is bewaard en omgezet in munten en XP." : "Oefen rekenen in je eigen tempo. Verdien munten, sterren en badges, en word een echte rekenmeester."}</p></div>
+    <label class="lbl" for="obname">Hoe heet je?</label>
+    <input class="input" id="obname" maxlength="20" value="${esc(ob.name)}" placeholder="Je naam" autocomplete="off">
+    <div class="foot"><button class="btn" data-act="ob" data-step="1">Volgende</button></div>`;
+  if (ob.step === 1) return `
+    <div class="onb-hero"><h1>Kies je avatar</h1><p class="sub">Later kun je er meer kopen in de winkel.</p></div>
+    <div class="av-row big">${FREE_AVATARS.map(id => `<button class="av-pick ${ob.avatar === id ? "on" : ""}" data-act="obav" data-id="${id}">${avatarE(id)}</button>`).join("")}</div>
+    <div class="foot"><button class="btn" data-act="ob" data-step="2">Volgende</button><button class="btn ghost" data-act="ob" data-step="0">Terug</button></div>`;
+  return `
+    <div class="onb-hero"><h1>Hoe goed ben je al?</h1><p class="sub">Dit bepaalt hoe moeilijk de sommen beginnen. Je kunt het altijd aanpassen.</p></div>
+    <div class="lvls">
+      <button class="lvl" data-act="obdone" data-v="0"><b>Beginner</b><span>Groep 3 t/m 5</span><small>Tafels tot 10, plus en min tot 20</small></button>
+      <button class="lvl" data-act="obdone" data-v="1"><b>Gevorderd</b><span>Groep 6 t/m 8</span><small>Grotere sommen, breuken, procenten en kommagetallen</small></button>
+      <button class="lvl" data-act="obdone" data-v="2"><b>Expert</b><span>Middelbare school en volwassenen</span><small>Tafels tot 40, negatieve getallen, machten en meer</small></button>
+    </div>
+    <div class="foot"><button class="btn ghost" data-act="ob" data-step="1">Terug</button></div>`;
+}
+
+/* ================= resultaat ================= */
+function vResult(res) {
+  const sub = res.mode === "race" ? "goed in 60 seconden" : res.n ? `${res.good} van de ${res.n} goed` : "";
+  const fmtS = s => s.toFixed(1).replace(".", ",") + "s";
+  return `
+  <div class="res-head">
+    <h1>${res.title}</h1>
+    <div class="score">${res.mode === "race" ? res.good : res.n ? res.pct + "%" : "–"}</div>
+    <div class="score-sub">${sub}</div>
+    <div class="row center mt10"><span class="coin-pill">${ICON.coin}<b>+${res.earned}</b></span><span class="pill xp">+${res.xp} XP</span></div>
+  </div>
+  <div class="highlights">${res.hl.map(h => `<div class="hl ${h.cls}">${h.emoji ? `<span class="hl-e">${h.emoji}</span>` : h.icon || ""}<span>${h.text}</span>${h.stars ? starsHtml(h.stars) : ""}</div>`).join("")}</div>
+  <div class="stats">
+    <div class="stat g"><b>${res.good}</b><small>goed</small></div>
+    <div class="stat r"><b>${res.n - res.good}</b><small>fout</small></div>
+    <div class="stat"><b>${fmtS(res.avg)}</b><small>gem. tijd</small></div>
+  </div>
+  ${res.weak.length ? `<h2>Hier mag je meer op oefenen</h2><div class="weak">${res.weak.map(q => `<span class="chip">${q.t}</span>`).join("")}</div>` : ""}
+  ${res.wrong.length ? `<h2>Fouten</h2><div class="tlist">${res.wrong.map(x => `<div class="li"><span>${x.t}</span><span><span class="x">${x.given === null ? "tijd op" : x.given}</span> → <span class="c">${String(x.a).replace(".", ",").replace("-", "−")}</span></span></div>`).join("")}</div>` : ""}
+  <div class="foot">
+    ${res.retryItems.length ? '<button class="btn" data-act="retry">Oefen mijn fouten</button>' : ""}
+    <button class="btn sec" data-act="again">${res.cfg.kind === "daily" ? "Nog een keer (zonder beloning)" : { toets: "Zelfde toets opnieuw", oefen: "Verder oefenen", race: "Nog een race" }[res.mode]}</button>
+    <button class="btn ghost" data-act="go" data-to="home">Terug naar start</button>
+  </div>`;
+}
+
+const VIEWS = { home: vHome, cat: vCat, tests: vTests, builder: vBuilder, shop: vShop, badges: vBadges, me: vMe, settings: vSettings, profiles: vProfiles, onboard: vOnboard, result: vResult };
+const AFTER = {
+  me: renderChart,
+  builder: () => { $("tname").addEventListener("input", e => { state.draft.name = e.target.value; }); },
+  settings: () => { $("sname").addEventListener("change", e => { D.name = e.target.value.trim().slice(0, 20); save(); toast("Naam opgeslagen", "good"); }); },
+  onboard: () => { const i = $("obname"); if (i) i.addEventListener("input", e => { state.ob.name = e.target.value; }); }
 };
 
-/* ================= opstarten ================= */
-if (!store.onboarded) {
-  levelCards("onbLevels", id => {
-    setLevel(id); store.onboarded = true; save();
-    sfx.unlock(); goHome();
-  });
-  show("onboard");
-} else goHome();
-
-if ("serviceWorker" in navigator && /^https?:/.test(location.protocol)) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+function showEvents(ev) {
+  ev.forEach(e => { if (e.type === "badge") { toast(`${e.b.ic} Badge: ${e.b.name} +${e.coins}`, "badge"); sfx.win(); } });
 }
+
+/* ================= acties ================= */
+const ACT = {
+  go: el => go(el.dataset.to),
+  cat: el => go("cat", el.dataset.id),
+  cdiff: el => { D.catDiff[el.dataset.id] = +el.dataset.v; save(); render(); },
+  mode: el => { D.mode = el.dataset.v; save(); render(); },
+  count: el => { D.count = +el.dataset.v; save(); render(); },
+  ttable: el => {
+    const id = state.arg, t = +el.dataset.t, sel = D.sel[id] || (D.sel[id] = []), i = sel.indexOf(t);
+    if (i > -1) sel.splice(i, 1); else sel.push(t);
+    sel.sort((a, b) => a - b); save(); render();
+  },
+  tall: () => { D.sel[state.arg] = range(TBL[catDiff(state.arg)].tables); save(); render(); },
+  tnone: () => { D.sel[state.arg] = []; save(); render(); },
+  tweak: () => {
+    const id = state.arg, d = catDiff(id);
+    const list = range(TBL[d].tables).map(t => [t, tableDiff(id, t, d)]).filter(x => x[1] !== null && x[1] >= 1.6);
+    if (!list.length) { toast("Nog geen lastige tafels gevonden", "info"); return; }
+    D.sel[id] = list.sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]).sort((a, b) => a - b);
+    save(); render();
+  },
+  start: el => { sfx.unlock(); startCat(el.dataset.id); },
+  daily: () => { sfx.unlock(); startDaily(); },
+  mistakes: () => { sfx.unlock(); startMistakes(); },
+
+  newtest: () => { state.draft = newDraft(null); go("builder"); },
+  edittest: el => { state.draft = newDraft(D.tests.find(t => t.id === el.dataset.id)); go("builder"); },
+  playtest: el => { sfx.unlock(); const t = D.tests.find(x => x.id === el.dataset.id); if (t) playTest(t, t.id); },
+  sharetest: el => { const t = D.tests.find(x => x.id === el.dataset.id); if (t) shareTest(t); },
+  deltest: el => { const t = D.tests.find(x => x.id === el.dataset.id); if (t && confirm(`Toets "${t.name}" verwijderen?`)) { D.tests = D.tests.filter(x => x !== t); save(); render(); } },
+  playpreset: el => { sfx.unlock(); playTest(PRESETS[+el.dataset.i], null); },
+  addpreset: el => {
+    const p = PRESETS[+el.dataset.i];
+    D.tests.unshift({ id: "t" + Date.now().toString(36), name: p.name, parts: JSON.parse(JSON.stringify(p.parts)), count: p.count, limit: p.limit, best: null });
+    showEvents(checkBadges({})); save(); toast("Toegevoegd aan je toetsen", "good"); render();
+  },
+  ptoggle: el => {
+    const c = el.dataset.cat, dr = state.draft;
+    if (dr.parts[c]) delete dr.parts[c];
+    else { const d = catDiff(c); dr.parts[c] = { d, tables: CAT[c].tables ? range(Math.min(10, TBL[d].tables)) : undefined }; }
+    render();
+  },
+  pdiff: el => {
+    const p = state.draft.parts[el.dataset.cat]; p.d = +el.dataset.v;
+    if (p.tables) p.tables = p.tables.filter(t => t <= TBL[p.d].tables);
+    render();
+  },
+  ptable: el => {
+    const p = state.draft.parts[el.dataset.cat], t = +el.dataset.t, i = p.tables.indexOf(t);
+    if (i > -1) p.tables.splice(i, 1); else p.tables.push(t);
+    render();
+  },
+  pall: el => { const p = state.draft.parts[el.dataset.cat]; p.tables = range(TBL[p.d].tables); render(); },
+  pnone: el => { state.draft.parts[el.dataset.cat].tables = []; render(); },
+  dcount: el => { state.draft.count = +el.dataset.v; render(); },
+  dlimit: el => { state.draft.limit = +el.dataset.v; render(); },
+  savetest: () => saveDraft(),
+
+  shoptab: el => { state.shopTab = el.dataset.v; render(); },
+  buy: el => buy(el.dataset.kind, el.dataset.id),
+  usetheme: el => { D.theme = el.dataset.id; applyTheme(); save(); render(); },
+  useavatar: el => { if (D.owned.avatar.includes(el.dataset.id)) { D.avatar = el.dataset.id; save(); render(); } },
+
+  set: el => {
+    const k = el.dataset.key, v = el.dataset.v;
+    if (k === "diff") { D.diff = +v; D.catDiff = {}; }
+    else if (k === "goal") {
+      D.settings.goal = +v;
+      const t = D.days[dayKey()];
+      if (t && !t.met && t.n >= D.settings.goal) { t.met = true; addCoins(20); toast("Dagdoel gehaald! +20 munten", "good"); }
+    }
+    else if (k === "sound" || k === "vibrate") { D.settings[k] = v === "true"; if (k === "sound" && D.settings.sound) { sfx.unlock(); sfx.good(); } }
+    else D.settings[k] = v;
+    save(); applyTheme(); render();
+  },
+  export: () => {
+    const blob = new Blob([exportData()], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `rekenmeester-${(D.name || "backup").replace(/[^\w-]/g, "")}-${dayKey()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  },
+  import: () => $("importFile").click(),
+  reset: () => { if (confirm("Alle voortgang, munten, badges en toetsen van dit profiel wissen? Dit kan niet ongedaan worden.")) resetProfile(); },
+  delprofile: () => { if (confirm(`Profiel "${D.name || "zonder naam"}" helemaal verwijderen?`)) deleteProfile(meta.active); },
+  switchprof: el => { if (el.dataset.id !== meta.active) switchProfile(el.dataset.id); },
+  newprofile: () => createProfile(),
+
+  ob: el => {
+    const i = $("obname"); if (i) state.ob.name = i.value;
+    if (+el.dataset.step === 1 && !state.ob.name.trim()) { toast("Vul eerst je naam in", "info"); return; }
+    state.ob.step = +el.dataset.step; render();
+  },
+  obav: el => { state.ob.avatar = el.dataset.id; render(); },
+  obdone: el => {
+    D.name = state.ob.name.trim().slice(0, 20); D.avatar = state.ob.avatar;
+    D.diff = +el.dataset.v; if (!D.migrated) D.catDiff = {};
+    D.onboarded = true; addCoins(50); save();
+    sfx.unlock(); sfx.win(); confetti();
+    toast("Je krijgt 50 munten om mee te beginnen!", "coin");
+    state.screen = "home";
+    importFromHash();
+    render();
+  },
+
+  retry: () => {
+    const r = state.lastResult;
+    startQuiz({ kind: "retry", title: "Fouten oefenen", mode: "toets", count: Math.max(5, Math.min(20, r.retryItems.length * 2)), parts: [{ items: r.retryItems }] });
+  },
+  again: () => startQuiz(state.lastResult.cfg)
+};
+
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]");
+  if (!el || el.disabled) return;
+  const fn = ACT[el.dataset.act];
+  if (fn) fn(el, e);
+});
+$("importFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    const obj = JSON.parse(await f.text());
+    if (!confirm("De voortgang van dit profiel vervangen door deze back-up?")) return;
+    if (!importData(obj)) toast("Dit is geen geldige back-up", "bad");
+  } catch (err) { toast("Dit bestand kon niet gelezen worden", "bad"); }
+});
+window.addEventListener("hashchange", () => { if (D.onboarded && location.hash.startsWith("#t=")) { importFromHash(); render(); } });
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
+
+/* ================= opstarten ================= */
+initQuiz(res => {
+  state.lastResult = res;
+  go("result", res);
+  if (res.party) setTimeout(() => { confetti(); sfx.win(); }, 250);
+});
+applyTheme();
+state.ob.name = D.name; state.ob.avatar = D.avatar;
+const frozen = applyFreezes();
+if (frozen) setTimeout(() => toast(`Je reeksbeschermer heeft je reeks gered (${frozen} ${frozen === 1 ? "dag" : "dagen"})`, "good"), 600);
+if (!D.onboarded) state.screen = "onboard";
+else importFromHash();
+render();
+
+if ("serviceWorker" in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(() => {});

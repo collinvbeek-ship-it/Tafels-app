@@ -1,5 +1,5 @@
 // Geluid, confetti en meldingen.
-import { store } from "./store.js";
+import { D } from "./store.js";
 
 let ctx = null;
 function audio() {
@@ -13,8 +13,7 @@ function audio() {
 }
 function tone(freq, start, dur, type = "sine", vol = 0.14) {
   const c = audio(); if (!c) return;
-  const o = c.createOscillator(), g = c.createGain();
-  const t = c.currentTime + start;
+  const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + start;
   o.type = type; o.frequency.value = freq;
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
@@ -22,18 +21,21 @@ function tone(freq, start, dur, type = "sine", vol = 0.14) {
   o.connect(g).connect(c.destination);
   o.start(t); o.stop(t + dur + 0.03);
 }
+const on = () => D.settings.sound;
 
 export const sfx = {
-  unlock() { if (store.sound) audio(); },
-  good()  { if (store.sound) { tone(660, 0, 0.1); tone(990, 0.07, 0.15); } },
-  bad()   {
-    if (store.sound) tone(196, 0, 0.28, "triangle", 0.22);
-    try { navigator.vibrate && navigator.vibrate(120); } catch (e) {}
+  unlock() { if (on()) audio(); },
+  good() { if (on()) { tone(660, 0, 0.1); tone(990, 0.07, 0.15); } },
+  bad() {
+    if (on()) tone(196, 0, 0.28, "triangle", 0.22);
+    if (D.settings.vibrate) try { navigator.vibrate && navigator.vibrate(120); } catch (e) {}
   },
-  combo() { if (store.sound) [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.06, 0.13)); },
-  win()   { if (store.sound) [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.1, 0.25, "sine", 0.16)); },
-  tick()  { if (store.sound) tone(1300, 0, 0.04, "square", 0.04); },
-  end()   { if (store.sound) { tone(880, 0, 0.15); tone(587, 0.15, 0.3); } }
+  combo() { if (on()) [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.06, 0.13)); },
+  win() { if (on()) [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.1, 0.25, "sine", 0.16)); },
+  coin() { if (on()) { tone(988, 0, 0.08, "square", 0.05); tone(1319, 0.08, 0.2, "square", 0.05); } },
+  tick() { if (on()) tone(1300, 0, 0.04, "square", 0.04); },
+  end() { if (on()) { tone(880, 0, 0.15); tone(587, 0.15, 0.3); } },
+  tap() { if (on()) tone(520, 0, 0.04, "sine", 0.06); }
 };
 
 export function confetti() {
@@ -66,12 +68,24 @@ export function confetti() {
   })(t0);
 }
 
-let toastTimer = null;
-export function toast(msg) {
-  let el = document.querySelector(".toast");
-  if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
-  el.textContent = msg;
-  requestAnimationFrame(() => el.classList.add("show"));
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+// Meldingen worden na elkaar getoond.
+const queue = [];
+let busy = false;
+export function toast(msg, kind = "good") {
+  queue.push({ msg, kind });
+  if (!busy) nextToast();
+}
+function nextToast() {
+  const item = queue.shift();
+  if (!item) { busy = false; return; }
+  busy = true;
+  const el = document.createElement("div");
+  el.className = "toast " + item.kind;
+  el.textContent = item.msg;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("show")));
+  setTimeout(() => {
+    el.classList.remove("show");
+    setTimeout(() => { el.remove(); nextToast(); }, 300);
+  }, 1900);
 }
