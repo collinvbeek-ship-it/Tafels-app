@@ -283,14 +283,20 @@ export const THEMES = step([
   { id: "grafiet", name: "Grafiet", l: "#343a40", d: "#ced4da" }
 ], 150);
 
+// Avatars worden op volgorde vrijgespeeld: van gewone dieren naar magische figuren.
 export const AVATARS = step([
   { id: "fox", e: "🦊", free: true }, { id: "panda", e: "🐼", free: true }, { id: "frog", e: "🐸", free: true }, { id: "cat", e: "🐱", free: true },
-  { id: "dog", e: "🐶" }, { id: "hamster", e: "🐹" }, { id: "rabbit", e: "🐰" }, { id: "koala", e: "🐨" },
-  { id: "owl", e: "🦉" }, { id: "penguin", e: "🐧" }, { id: "turtle", e: "🐢" }, { id: "monkey", e: "🐵" },
-  { id: "lion", e: "🦁" }, { id: "tiger", e: "🐯" }, { id: "wolf", e: "🐺" }, { id: "octopus", e: "🐙" },
-  { id: "shark", e: "🦈" }, { id: "butterfly", e: "🦋" }, { id: "unicorn", e: "🦄" }, { id: "dino", e: "🦖" },
-  { id: "dragon", e: "🐲" }, { id: "robot", e: "🤖" }, { id: "ghost", e: "👻" }, { id: "alien", e: "👽" },
-  { id: "ninja", e: "🥷" }, { id: "wizard", e: "🧙" }, { id: "hero", e: "🦸" }, { id: "crown", e: "👑" }
+  { id: "dog", e: "🐶" }, { id: "hamster", e: "🐹" }, { id: "rabbit", e: "🐰" }, { id: "chick", e: "🐥" },
+  { id: "pig", e: "🐷" }, { id: "cow", e: "🐮" }, { id: "bear", e: "🐻" }, { id: "koala", e: "🐨" },
+  { id: "hedgehog", e: "🦔" }, { id: "owl", e: "🦉" }, { id: "penguin", e: "🐧" }, { id: "turtle", e: "🐢" },
+  { id: "monkey", e: "🐵" }, { id: "sloth", e: "🦥" }, { id: "giraffe", e: "🦒" }, { id: "zebra", e: "🦓" },
+  { id: "elephant", e: "🐘" }, { id: "flamingo", e: "🦩" }, { id: "parrot", e: "🦜" }, { id: "bee", e: "🐝" },
+  { id: "butterfly", e: "🦋" }, { id: "lion", e: "🦁" }, { id: "tiger", e: "🐯" }, { id: "wolf", e: "🐺" },
+  { id: "dolphin", e: "🐬" }, { id: "whale", e: "🐳" }, { id: "octopus", e: "🐙" }, { id: "shark", e: "🦈" },
+  { id: "unicorn", e: "🦄" }, { id: "dino", e: "🦖" }, { id: "dragon", e: "🐲" }, { id: "robot", e: "🤖" },
+  { id: "ghost", e: "👻" }, { id: "alien", e: "👽" }, { id: "pumpkin", e: "🎃" }, { id: "cowboy", e: "🤠" },
+  { id: "ninja", e: "🥷" }, { id: "wizard", e: "🧙" }, { id: "fairy", e: "🧚" }, { id: "mermaid", e: "🧜" },
+  { id: "vampire", e: "🧛" }, { id: "hero", e: "🦸" }, { id: "crown", e: "👑" }
 ], 100);
 export const FREE_AVATARS = AVATARS.filter(a => !a.price).map(a => a.id);
 

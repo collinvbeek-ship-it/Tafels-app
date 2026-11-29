@@ -357,3 +357,10 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .toast.info{background:#343a40}
 @media (max-height:700px){ .pad button{padding:10px 0;font-size:24px} .q{font-size:44px} .qbox{min-height:200px} }
 @media (prefers-reduced-motion: reduce){ *{animation:none!important;transition:none!important} }
+
+/* avatars op volgorde */
+.item.locked{background:var(--bg);box-shadow:none}
+.item.locked .av-big{filter:grayscale(1);opacity:.35}
+.item.next{border-color:var(--warn);box-shadow:0 0 0 3px var(--warn-soft)}
+.locked-tag{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--muted);padding:8px 0}
+.locked-tag svg{width:14px;height:14px}

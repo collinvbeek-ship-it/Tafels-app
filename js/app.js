@@ -284,10 +284,17 @@ function vShop() {
         ${active ? '<span class="pill on">In gebruik</span>' : owned ? `<button class="btn small sec" data-act="usetheme" data-id="${t.id}">Gebruik</button>` : buyBtn("theme", t.id, t.price)}</div>`;
     }).join("")}</div>`;
   } else if (tab === "avatar") {
-    body = `<div class="shop-grid av">${AVATARS.map(a => {
+    const next = nextAvatar(), have = AVATARS.filter(a => D.owned.avatar.includes(a.id)).length;
+    body = `<p class="sub small" style="margin-top:0">${have} van de ${AVATARS.length} avatars. Je speelt ze op volgorde vrij: koop de volgende om er weer één verder te komen.</p>
+      <div class="shop-grid av">${AVATARS.map(a => {
       const owned = D.owned.avatar.includes(a.id), active = D.avatar === a.id;
-      return `<div class="item ${active ? "active" : ""}"><div class="av-big">${a.e}</div>
-        ${active ? '<span class="pill on">Jij</span>' : owned ? `<button class="btn small sec" data-act="useavatar" data-id="${a.id}">Kies</button>` : buyBtn("avatar", a.id, a.price)}</div>`;
+      let foot;
+      if (active) foot = '<span class="pill on">Jij</span>';
+      else if (owned) foot = `<button class="btn small sec" data-act="useavatar" data-id="${a.id}">Kies</button>`;
+      else if (next && a.id === next.id) foot = buyBtn("avatar", a.id, a.price);
+      else foot = `<span class="locked-tag">${ICON.lock}${a.price}</span>`;
+      const locked = !owned && !(next && a.id === next.id);
+      return `<div class="item ${active ? "active" : ""} ${locked ? "locked" : ""} ${next && a.id === next.id ? "next" : ""}"><div class="av-big">${a.e}</div>${foot}</div>`;
     }).join("")}</div>`;
   } else if (tab === "frame") {
     body = `<div class="shop-grid av">${FRAMES.map(f => {
@@ -306,10 +313,14 @@ function vShop() {
   <div class="seg tabs4">${[["theme", "Thema's"], ["avatar", "Avatars"], ["frame", "Kaders"], ["power", "Power-ups"]].map(([v, l]) => `<button data-act="shoptab" data-v="${v}" class="${v === tab ? "on" : ""}">${l}</button>`).join("")}</div>
   <div class="mt12">${body}</div>`;
 }
+// De eerstvolgende avatar die je nog niet hebt; alleen die kun je kopen.
+function nextAvatar() { return AVATARS.find(a => a.price && !D.owned.avatar.includes(a.id)); }
+
 function buy(kind, id) {
   const list = { theme: THEMES, avatar: AVATARS, frame: FRAMES, power: POWERUPS }[kind];
   const it = list.find(x => x.id === id);
   if (!it || D.coins < it.price) return;
+  if (kind === "avatar" && (!nextAvatar() || nextAvatar().id !== id)) return;
   D.coins -= it.price;
   if (kind === "theme") { D.owned.theme.push(id); D.theme = id; applyTheme(); }
   else if (kind === "avatar") { D.owned.avatar.push(id); D.avatar = id; }
