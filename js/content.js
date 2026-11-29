@@ -261,29 +261,58 @@ export const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
 export const MIXABLE = CATS.filter(c => c.id !== "mix").map(c => c.id);
 
 /* ---------- winkel ---------- */
-export const THEMES = [
-  { id: "blauw", name: "Blauw", price: 0, l: "#1f6feb", d: "#4c8dff" },
-  { id: "oceaan", name: "Oceaan", price: 150, l: "#0a7c86", d: "#2cc5d1" },
-  { id: "bos", name: "Bos", price: 150, l: "#2b7a3d", d: "#5cc46f" },
-  { id: "zonsondergang", name: "Zonsondergang", price: 200, l: "#c2410c", d: "#ff8a4c" },
-  { id: "framboos", name: "Framboos", price: 200, l: "#c2255c", d: "#ff6b9a" },
-  { id: "paars", name: "Paars", price: 250, l: "#6741d9", d: "#9b7bff" },
-  { id: "goud", name: "Goud", price: 300, l: "#a15c00", d: "#ffc233" },
-  { id: "middernacht", name: "Middernacht", price: 400, l: "#2f3b8f", d: "#8c9cff" }
-];
-export const AVATARS = [
-  { id: "fox", e: "🦊", price: 0 }, { id: "panda", e: "🐼", price: 0 }, { id: "frog", e: "🐸", price: 0 }, { id: "cat", e: "🐱", price: 0 },
-  { id: "dog", e: "🐶", price: 60 }, { id: "owl", e: "🦉", price: 80 }, { id: "penguin", e: "🐧", price: 80 }, { id: "monkey", e: "🐵", price: 100 },
-  { id: "lion", e: "🦁", price: 120 }, { id: "tiger", e: "🐯", price: 120 }, { id: "octopus", e: "🐙", price: 150 }, { id: "unicorn", e: "🦄", price: 200 },
-  { id: "dino", e: "🦖", price: 200 }, { id: "dragon", e: "🐲", price: 250 }, { id: "robot", e: "🤖", price: 250 }, { id: "alien", e: "👽", price: 300 },
-  { id: "rocket", e: "🚀", price: 300 }, { id: "crown", e: "👑", price: 500 }
-];
+// Binnen elke categorie kost elk volgend item 50 munten meer.
+const step = (list, from) => list.map((x, i) => ({ ...x, price: x.free ? 0 : from + 50 * (i - list.filter(y => y.free).length) }));
+
+export const THEMES = step([
+  { id: "blauw", name: "Blauw", l: "#1f6feb", d: "#4c8dff", free: true },
+  { id: "oceaan", name: "Oceaan", l: "#0a7c86", d: "#2cc5d1" },
+  { id: "bos", name: "Bos", l: "#2b7a3d", d: "#5cc46f" },
+  { id: "kers", name: "Kers", l: "#c92a2a", d: "#ff6b6b" },
+  { id: "zonsondergang", name: "Zonsondergang", l: "#c2410c", d: "#ff8a4c" },
+  { id: "framboos", name: "Framboos", l: "#c2255c", d: "#ff6b9a" },
+  { id: "munt", name: "Munt", l: "#087f5b", d: "#38d9a9" },
+  { id: "paars", name: "Paars", l: "#6741d9", d: "#9b7bff" },
+  { id: "koffie", name: "Koffie", l: "#7c4a1e", d: "#d9a066" },
+  { id: "leisteen", name: "Leisteen", l: "#475569", d: "#94a3b8" },
+  { id: "goud", name: "Goud", l: "#a15c00", d: "#ffc233" },
+  { id: "olijf", name: "Olijf", l: "#5c6b0a", d: "#b5cf3a" },
+  { id: "middernacht", name: "Middernacht", l: "#2f3b8f", d: "#8c9cff" },
+  { id: "aubergine", name: "Aubergine", l: "#862e9c", d: "#e599f7" },
+  { id: "robijn", name: "Robijn", l: "#a61e4d", d: "#f06595" },
+  { id: "grafiet", name: "Grafiet", l: "#343a40", d: "#ced4da" }
+], 150);
+
+export const AVATARS = step([
+  { id: "fox", e: "🦊", free: true }, { id: "panda", e: "🐼", free: true }, { id: "frog", e: "🐸", free: true }, { id: "cat", e: "🐱", free: true },
+  { id: "dog", e: "🐶" }, { id: "hamster", e: "🐹" }, { id: "rabbit", e: "🐰" }, { id: "koala", e: "🐨" },
+  { id: "owl", e: "🦉" }, { id: "penguin", e: "🐧" }, { id: "turtle", e: "🐢" }, { id: "monkey", e: "🐵" },
+  { id: "lion", e: "🦁" }, { id: "tiger", e: "🐯" }, { id: "wolf", e: "🐺" }, { id: "octopus", e: "🐙" },
+  { id: "shark", e: "🦈" }, { id: "butterfly", e: "🦋" }, { id: "unicorn", e: "🦄" }, { id: "dino", e: "🦖" },
+  { id: "dragon", e: "🐲" }, { id: "robot", e: "🤖" }, { id: "ghost", e: "👻" }, { id: "alien", e: "👽" },
+  { id: "ninja", e: "🥷" }, { id: "wizard", e: "🧙" }, { id: "hero", e: "🦸" }, { id: "crown", e: "👑" }
+], 100);
 export const FREE_AVATARS = AVATARS.filter(a => !a.price).map(a => a.id);
-export const POWERUPS = [
-  { id: "joker", name: "Joker", price: 40, desc: "Sla een lastige som over. Je reeks op rij blijft heel." },
-  { id: "time", name: "Extra tijd", price: 30, desc: "+15 seconden tijdens een race." },
-  { id: "freeze", name: "Reeksbeschermer", price: 120, desc: "Mis je een dag? Dan blijft je dagreeks toch staan." }
-];
+
+export const FRAMES = step([
+  { id: "none", name: "Standaard", css: "var(--accent)", free: true },
+  { id: "brons", name: "Brons", css: "linear-gradient(135deg,#8b4513,#e0a96d,#a0522d)" },
+  { id: "zilver", name: "Zilver", css: "linear-gradient(135deg,#868e96,#f1f3f5,#8e9aa6)" },
+  { id: "goud", name: "Goud", css: "linear-gradient(135deg,#b8860b,#ffe066,#c99700)" },
+  { id: "smaragd", name: "Smaragd", css: "linear-gradient(135deg,#087f5b,#63e6be,#0ca678)" },
+  { id: "robijn", name: "Robijn", css: "linear-gradient(135deg,#a61e4d,#ff8787,#c2255c)" },
+  { id: "saffier", name: "Saffier", css: "linear-gradient(135deg,#1c3faa,#74c0fc,#364fc7)" },
+  { id: "vuur", name: "Vuur", css: "linear-gradient(135deg,#c92a2a,#ffd43b,#e8590c)" },
+  { id: "regenboog", name: "Regenboog", css: "conic-gradient(#ff6b6b,#ffd43b,#69db7c,#4dabf7,#9775fa,#ff6b6b)" },
+  { id: "galaxy", name: "Galaxy", css: "conic-gradient(#3b2a7a,#b197fc,#1c1452,#e599f7,#3b2a7a)" }
+], 300);
+
+export const POWERUPS = step([
+  { id: "time", name: "Extra tijd", desc: "+15 seconden tijdens een race." },
+  { id: "joker", name: "Joker", desc: "Sla een lastige som over. Je reeks op rij blijft heel." },
+  { id: "freeze", name: "Reeksbeschermer", desc: "Mis je een dag? Dan blijft je dagreeks toch staan." },
+  { id: "boost", name: "Muntenbooster", desc: "Dubbele munten tijdens je volgende toets, race of uitdaging. Gaat vanzelf." }
+], 50);
 
 /* ---------- voorbeeldtoetsen ---------- */
 export const PRESETS = [

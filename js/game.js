@@ -2,7 +2,10 @@
 import { D, save, dayKey, streaks, levelInfo } from "./store.js";
 import { TBL } from "./content.js";
 
-export function addCoins(n) { D.coins += n; D.stats.coinsEarned = (D.stats.coinsEarned || 0) + n; }
+let mult = 1;
+export const setCoinMult = m => { mult = m; };
+export const coinMult = () => mult;
+export function addCoins(n) { n *= mult; D.coins += n; D.stats.coinsEarned = (D.stats.coinsEarned || 0) + n; return n; }
 export const catDiff = id => D.catDiff[id] ?? D.diff;
 
 /* ---------- weging per som ---------- */
@@ -10,6 +13,7 @@ export function factWeight(fk) { const f = D.facts[fk]; return f ? f.w : 1.5; }
 function updateFact(fk, ok, secs) {
   const f = D.facts[fk] || (D.facts[fk] = { w: 1, n: 0, ok: 0, t: 0 });
   f.n++; if (ok) f.ok++;
+  f.last = ok;
   f.t = f.n === 1 ? secs : f.t * 0.7 + secs * 0.3;
   if (!ok) f.w = Math.min(12, f.w + 3);
   else {
@@ -19,21 +23,20 @@ function updateFact(fk, ok, secs) {
 }
 
 /* ---------- sterren ---------- */
-const mastered = f => f && f.n >= 2 && f.w <= 1.35 && f.t <= 5;
+// Een som telt als "goed" als je laatste antwoord erop goed was.
+// Oude gegevens zonder "last": na een fout is de weging altijd 4 of hoger.
+const isGood = f => f && f.n >= 1 && (f.last !== undefined ? f.last : f.w < 4);
 const pf = cat => (cat === "delen" ? "d" : "");
+// 1 ster: helft goed. 2 sterren: alles goed. 3 sterren: alles goed en gemiddeld binnen 4 seconden.
 export function tableStars(cat, t, d) {
   const mult = TBL[d].mult;
-  let mast = 0, seen = 0, time = 0;
+  let good = 0, time = 0;
   for (let m = 1; m <= mult; m++) {
     const f = D.facts[`${pf(cat)}${t}x${m}`];
-    if (mastered(f)) mast++;
-    if (f && f.n) { seen++; time += f.t; }
+    if (isGood(f)) { good++; time += f.t; }
   }
-  const frac = mast / mult;
-  if (frac >= 1 && time / seen <= 3) return 3;
-  if (frac >= 0.85) return 2;
-  if (frac >= 0.5) return 1;
-  return 0;
+  if (good === mult) return time / good <= 4 ? 3 : 2;
+  return good >= mult / 2 ? 1 : 0;
 }
 export function tableDiff(cat, t, d) {
   let sum = 0, seen = 0;
@@ -56,32 +59,32 @@ function anyThree() {
 /* ---------- badges ---------- */
 const hour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
 export const BADGES = [
-  { id: "first", ic: "🎯", name: "Eerste stap", desc: "Je eerste som goed", reward: 20, test: () => D.stats.correct >= 1 },
-  { id: "c100", ic: "💯", name: "Honderd!", desc: "100 sommen goed", reward: 30, test: () => D.stats.correct >= 100 },
-  { id: "c1000", ic: "🐛", name: "Duizendpoot", desc: "1000 sommen goed", reward: 100, test: () => D.stats.correct >= 1000 },
-  { id: "c5000", ic: "🧮", name: "Rekenmachine", desc: "5000 sommen goed", reward: 250, test: () => D.stats.correct >= 5000 },
-  { id: "combo10", ic: "🔥", name: "Op dreef", desc: "10 op rij goed", reward: 25, test: () => D.bestCombo >= 10 },
-  { id: "combo25", ic: "⚡", name: "Niet te stoppen", desc: "25 op rij goed", reward: 50, test: () => D.bestCombo >= 25 },
-  { id: "combo50", ic: "🌋", name: "Onverslaanbaar", desc: "50 op rij goed", reward: 100, test: () => D.bestCombo >= 50 },
-  { id: "streak3", ic: "📅", name: "Volhouder", desc: "3 dagen op rij je dagdoel", reward: 30, test: () => streaks().current >= 3 },
-  { id: "streak7", ic: "🗓️", name: "Weekstrijder", desc: "7 dagen op rij je dagdoel", reward: 70, test: () => streaks().current >= 7 },
-  { id: "streak30", ic: "🏅", name: "Maandmeester", desc: "30 dagen op rij je dagdoel", reward: 300, test: () => streaks().current >= 30 },
-  { id: "perfect", ic: "✨", name: "Foutloos", desc: "Toets van 10+ vragen zonder fouten", reward: 40, test: x => x.fin && x.mode === "toets" && x.n >= 10 && x.good === x.n },
-  { id: "speed", ic: "🚀", name: "Bliksem", desc: "Toets van 10+ vragen, gemiddeld onder 2,5 s en 90% goed", reward: 50, test: x => x.fin && x.mode === "toets" && x.n >= 10 && x.avg < 2.5 && x.good / x.n >= 0.9 },
-  { id: "race20", ic: "🏎️", name: "Racer", desc: "20 goed in één race", reward: 30, test: x => x.fin && x.mode === "race" && x.good >= 20 },
-  { id: "race35", ic: "🛸", name: "Raket", desc: "35 goed in één race", reward: 75, test: x => x.fin && x.mode === "race" && x.good >= 35 },
-  { id: "star1", ic: "⭐", name: "Eerste ster", desc: "Verdien je eerste ster", reward: 15, test: () => totalStars() >= 1 },
-  { id: "three", ic: "🌟", name: "Drie sterren", desc: "3 sterren voor een tafel of onderdeel", reward: 40, test: anyThree },
-  { id: "stars25", ic: "💫", name: "Sterrenverzamelaar", desc: "25 sterren in totaal", reward: 80, test: () => totalStars() >= 25 },
-  { id: "allcats", ic: "🧭", name: "Alleskunner", desc: "Sommen goed in 8 verschillende onderdelen", reward: 60, test: () => Object.keys(D.stats.cats).filter(c => D.stats.cats[c].ok > 0).length >= 8 },
-  { id: "daily1", ic: "☀️", name: "Uitdager", desc: "Voltooi een dagelijkse uitdaging", reward: 20, test: () => D.stats.daily >= 1 },
-  { id: "daily7", ic: "🏆", name: "Uitdager pro", desc: "Voltooi 7 dagelijkse uitdagingen", reward: 70, test: () => D.stats.daily >= 7 },
-  { id: "maker", ic: "📝", name: "Toetsmaker", desc: "Maak je eigen toets", reward: 20, test: () => D.tests.length >= 1 },
-  { id: "night", ic: "🦉", name: "Nachtuil", desc: "Oefen na 22:00 uur", reward: 15, test: x => x.answered && hour() >= 22 },
-  { id: "early", ic: "🐦", name: "Vroege vogel", desc: "Oefen voor 7:30 uur", reward: 15, test: x => x.answered && hour() < 7.5 },
-  { id: "shop", ic: "🛍️", name: "Shopper", desc: "Koop iets in de winkel", reward: 15, test: x => !!x.bought },
-  { id: "lvl10", ic: "🎖️", name: "Level 10", desc: "Bereik level 10", reward: 50, test: () => levelInfo(D.xp).L >= 10 },
-  { id: "lvl25", ic: "👑", name: "Level 25", desc: "Bereik level 25", reward: 150, test: () => levelInfo(D.xp).L >= 25 }
+  { id: "first", ic: "🎯", name: "Eerste stap", desc: "Je eerste som goed", reward: 10, test: () => D.stats.correct >= 1 },
+  { id: "c100", ic: "💯", name: "Honderd!", desc: "100 sommen goed", reward: 15, test: () => D.stats.correct >= 100 },
+  { id: "c1000", ic: "🐛", name: "Duizendpoot", desc: "1000 sommen goed", reward: 50, test: () => D.stats.correct >= 1000 },
+  { id: "c5000", ic: "🧮", name: "Rekenmachine", desc: "5000 sommen goed", reward: 150, test: () => D.stats.correct >= 5000 },
+  { id: "combo10", ic: "🔥", name: "Op dreef", desc: "10 op rij goed", reward: 15, test: () => D.bestCombo >= 10 },
+  { id: "combo25", ic: "⚡", name: "Niet te stoppen", desc: "25 op rij goed", reward: 25, test: () => D.bestCombo >= 25 },
+  { id: "combo50", ic: "🌋", name: "Onverslaanbaar", desc: "50 op rij goed", reward: 50, test: () => D.bestCombo >= 50 },
+  { id: "streak3", ic: "📅", name: "Volhouder", desc: "3 dagen op rij je dagdoel", reward: 20, test: () => streaks().current >= 3 },
+  { id: "streak7", ic: "🗓️", name: "Weekstrijder", desc: "7 dagen op rij je dagdoel", reward: 40, test: () => streaks().current >= 7 },
+  { id: "streak30", ic: "🏅", name: "Maandmeester", desc: "30 dagen op rij je dagdoel", reward: 150, test: () => streaks().current >= 30 },
+  { id: "perfect", ic: "✨", name: "Foutloos", desc: "Toets van 10+ vragen zonder fouten", reward: 20, test: x => x.fin && x.mode === "toets" && x.n >= 10 && x.good === x.n },
+  { id: "speed", ic: "🚀", name: "Bliksem", desc: "Toets van 10+ vragen, gemiddeld onder 2,5 s en 90% goed", reward: 25, test: x => x.fin && x.mode === "toets" && x.n >= 10 && x.avg < 2.5 && x.good / x.n >= 0.9 },
+  { id: "race20", ic: "🏎️", name: "Racer", desc: "20 goed in één race", reward: 15, test: x => x.fin && x.mode === "race" && x.good >= 20 },
+  { id: "race35", ic: "🛸", name: "Raket", desc: "35 goed in één race", reward: 40, test: x => x.fin && x.mode === "race" && x.good >= 35 },
+  { id: "star1", ic: "⭐", name: "Eerste ster", desc: "Verdien je eerste ster", reward: 10, test: () => totalStars() >= 1 },
+  { id: "three", ic: "🌟", name: "Drie sterren", desc: "3 sterren voor een tafel of onderdeel", reward: 20, test: anyThree },
+  { id: "stars25", ic: "💫", name: "Sterrenverzamelaar", desc: "25 sterren in totaal", reward: 40, test: () => totalStars() >= 25 },
+  { id: "allcats", ic: "🧭", name: "Alleskunner", desc: "Sommen goed in 8 verschillende onderdelen", reward: 30, test: () => Object.keys(D.stats.cats).filter(c => D.stats.cats[c].ok > 0).length >= 8 },
+  { id: "daily1", ic: "☀️", name: "Uitdager", desc: "Voltooi een dagelijkse uitdaging", reward: 10, test: () => D.stats.daily >= 1 },
+  { id: "daily7", ic: "🏆", name: "Uitdager pro", desc: "Voltooi 7 dagelijkse uitdagingen", reward: 40, test: () => D.stats.daily >= 7 },
+  { id: "maker", ic: "📝", name: "Toetsmaker", desc: "Maak je eigen toets", reward: 10, test: () => D.tests.length >= 1 },
+  { id: "night", ic: "🦉", name: "Nachtuil", desc: "Oefen na 22:00 uur", reward: 10, test: x => x.answered && hour() >= 22 },
+  { id: "early", ic: "🐦", name: "Vroege vogel", desc: "Oefen voor 7:30 uur", reward: 10, test: x => x.answered && hour() < 7.5 },
+  { id: "shop", ic: "🛍️", name: "Shopper", desc: "Koop iets in de winkel", reward: 10, test: x => !!x.bought },
+  { id: "lvl10", ic: "🎖️", name: "Level 10", desc: "Bereik level 10", reward: 30, test: () => levelInfo(D.xp).L >= 10 },
+  { id: "lvl25", ic: "👑", name: "Level 25", desc: "Bereik level 25", reward: 100, test: () => levelInfo(D.xp).L >= 25 }
 ];
 
 export function checkBadges(x = {}) {
@@ -90,7 +93,7 @@ export function checkBadges(x = {}) {
     if (D.badges[b.id]) continue;
     let ok = false;
     try { ok = b.test(x); } catch (e) {}
-    if (ok) { D.badges[b.id] = dayKey(); addCoins(b.reward); ev.push({ type: "badge", b, coins: b.reward }); }
+    if (ok) { D.badges[b.id] = dayKey(); ev.push({ type: "badge", b, coins: addCoins(b.reward) }); }
   }
   return ev;
 }
@@ -107,7 +110,7 @@ export function recordAnswer(q, ok, secs) {
   const cs = D.stats.cats[q.cat] || (D.stats.cats[q.cat] = { n: 0, ok: 0 });
   cs.n++; if (ok) cs.ok++;
 
-  if (ok) { addCoins(1); D.xp += 10; } else D.xp += 2;
+  D.xp += ok ? 5 : 1;
 
   // Foutenbak: fout erin, twee keer goed eruit.
   if (!ok) {
@@ -117,9 +120,9 @@ export function recordAnswer(q, ok, secs) {
     if (keys.length > 60) delete D.mistakes[keys[0]];
   } else if (D.mistakes[q.key] && ++D.mistakes[q.key].n >= 2) delete D.mistakes[q.key];
 
-  if (!day.met && day.n >= D.settings.goal) { day.met = true; addCoins(20); ev.push({ type: "goal", coins: 20 }); }
+  if (!day.met && day.n >= D.settings.goal) { day.met = true; ev.push({ type: "goal", coins: addCoins(15) }); }
   const L1 = levelInfo(D.xp).L;
-  if (L1 > L0) { const c = L1 * 10; addCoins(c); ev.push({ type: "level", L: L1, coins: c }); }
+  if (L1 > L0) ev.push({ type: "level", L: L1, coins: addCoins(15) });
   ev.push(...checkBadges({ answered: true }));
   save();
   return ev;

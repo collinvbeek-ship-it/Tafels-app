@@ -82,7 +82,15 @@ svg{flex:0 0 auto}
 .hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;min-height:44px}
 .hdr .title{display:flex;align-items:center;gap:10px;min-width:0}
 .top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.avatar-btn{width:52px;height:52px;border-radius:50%;border:2px solid var(--accent);background:var(--accent-soft);font-size:30px;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex:0 0 auto}
+.avatar-btn{width:54px;height:54px;border-radius:50%;border:none;background:none;font-size:30px;cursor:pointer;padding:0;flex:0 0 auto}
+.av-ring{display:flex;width:100%;height:100%;padding:3px;border-radius:50%;background:var(--ring)}
+.av-ring>span{display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:var(--accent-soft);line-height:1}
+.frame-prev{width:62px;height:62px;font-size:34px}
+.frame-prev .av-ring{padding:4px}
+.seg.tabs4{gap:2px}
+.seg.tabs4 button{font-size:13px;padding:10px 0;min-width:0;letter-spacing:-.2px}
+.pu-buy{display:flex;flex-direction:column;align-items:center;gap:2px}
+.item small.muted,.pu-buy small{font-size:11px}
 .hello{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .hello b{font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hello span{font-size:13px;color:var(--muted);font-weight:600}
@@ -185,7 +193,7 @@ svg{flex:0 0 auto}
 /* ---------- winkel ---------- */
 .shop-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .shop-grid.av{grid-template-columns:repeat(3,minmax(0,1fr))}
-.item{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;box-shadow:var(--shadow)}
+.item{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;box-shadow:var(--shadow)}
 .item.active{border-color:var(--accent)}
 .item b{font-size:15px}
 .swatch{display:flex;width:100%;height:54px;border-radius:12px;overflow:hidden}
@@ -214,7 +222,8 @@ svg{flex:0 0 auto}
 
 /* ---------- ik ---------- */
 .me-card{display:flex;align-items:center;gap:14px}
-.avatar-xl{width:72px;height:72px;border-radius:50%;background:var(--accent-soft);border:3px solid var(--accent);font-size:42px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.avatar-xl{width:76px;height:76px;font-size:42px;flex:0 0 auto}
+.avatar-xl .av-ring{padding:4px}
 .me-txt{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
 .me-txt b{font-size:20px}
 .me-txt span{font-size:14px;color:var(--muted);font-weight:600}

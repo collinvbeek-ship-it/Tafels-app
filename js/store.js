@@ -12,9 +12,9 @@ export function defaults() {
     diff: 1, catDiff: {}, sel: { tafels: [], delen: [] }, mode: "toets", count: 25,
     facts: {}, days: {}, records: {}, best: {}, bestCombo: 0,
     coins: 0, xp: 0,
-    owned: { theme: ["blauw"], avatar: FREE.slice() },
-    inv: { joker: 1, time: 1, freeze: 0 },
-    theme: "blauw", badges: {},
+    owned: { theme: ["blauw"], avatar: FREE.slice(), frame: ["none"] },
+    inv: { joker: 1, time: 1, freeze: 0, boost: 0 },
+    theme: "blauw", frame: "none", badges: {},
     stats: { correct: 0, total: 0, cats: {}, perfect: 0, daily: 0, coinsEarned: 0 },
     tests: [], mistakes: {}, daily: {},
     settings: { sound: true, vibrate: true, dark: "auto", goal: 50, keypad: "phone" }
@@ -47,7 +47,7 @@ function migrateOld(old) {
   let n = 0, ok = 0;
   Object.values(d.days).forEach(x => { n += x.n || 0; ok += x.ok || 0; });
   d.stats.total = n; d.stats.correct = ok; d.stats.cats.tafels = { n, ok };
-  d.xp = ok * 10 + (n - ok) * 2; d.coins = ok; d.stats.coinsEarned = ok;
+  d.xp = ok * 5 + (n - ok); d.coins = Math.floor(ok / 5); d.stats.coinsEarned = d.coins;
   d.migrated = true;
   return d;
 }
@@ -122,7 +122,7 @@ export function streaks() {
 }
 
 /* ---------- levels ---------- */
-const need = L => Math.round(100 * Math.pow(L - 1, 1.5));
+const need = L => Math.round(150 * Math.pow(L - 1, 1.6));
 const TITLES = [[1, "Rekenrookie"], [5, "Sommenspeurder"], [10, "Cijferkanon"], [15, "Rekenridder"], [20, "Tafelkampioen"], [30, "Wiskundewizard"], [40, "Rekenlegende"]];
 export function levelInfo(xp) {
   let L = 1;

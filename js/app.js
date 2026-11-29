@@ -1,6 +1,6 @@
 // Rekenmeester: schermen, navigatie en acties.
 import { D, meta, save, dayKey, today, streaks, levelInfo, switchProfile, createProfile, deleteProfile, resetProfile, exportData, importData } from "./store.js";
-import { CATS, CAT, MIXABLE, DIFFS, TBL, THEMES, AVATARS, FREE_AVATARS, POWERUPS, PRESETS, range, seeded, setRng, pick } from "./content.js";
+import { CATS, CAT, MIXABLE, DIFFS, TBL, THEMES, AVATARS, FREE_AVATARS, FRAMES, POWERUPS, PRESETS, range, seeded, setRng, pick } from "./content.js";
 import { BADGES, tableStars, tableDiff, catStars, catDiff, totalStars, applyFreezes, checkBadges, addCoins } from "./game.js";
 import { initQuiz, startQuiz } from "./quiz.js";
 import { sfx, confetti, toast } from "./fx.js";
@@ -8,6 +8,8 @@ import { $, esc, ICON, starsHtml, tablesLabel, dateNL, keyNL } from "./ui.js";
 
 const state = { screen: "home", arg: null, prev: null, shopTab: "theme", draft: null, ob: { step: 0, name: "", avatar: "fox" }, lastResult: null };
 const avatarE = id => (AVATARS.find(a => a.id === id) || AVATARS[0]).e;
+const frameCss = id => (FRAMES.find(f => f.id === id) || FRAMES[0]).css;
+const ring = (av = D.avatar, fr = D.frame) => `<span class="av-ring" style="--ring:${frameCss(fr)}"><span>${avatarE(av)}</span></span>`;
 const coinPill = (n, act = true) => `<${act ? 'button data-act="go" data-to="shop"' : "span"} class="coin-pill">${ICON.coin}<b>${n}</b></${act ? "button" : "span"}>`;
 const backBtn = to => `<button class="icon-btn" data-act="go" data-to="${to}" aria-label="Terug">${ICON.back}</button>`;
 const seg = (act, items, cur, extra = "") => `<div class="seg">${items.map(([v, l]) => `<button data-act="${act}" data-v="${v}" ${extra} class="${String(v) === String(cur) ? "on" : ""}">${l}</button>`).join("")}</div>`;
@@ -70,14 +72,14 @@ function vHome() {
   const li = levelInfo(D.xp), dd = D.daily[dayKey()], mist = Object.keys(D.mistakes).length;
   return `
   <header class="top">
-    <button class="avatar-btn" data-act="go" data-to="me" aria-label="Mijn profiel">${avatarE(D.avatar)}</button>
+    <button class="avatar-btn" data-act="go" data-to="me" aria-label="Mijn profiel">${ring()}</button>
     <div class="hello"><b>Hoi ${esc(D.name) || "daar"}!</b><span>Level ${li.L} · ${li.title}</span><div class="xpbar"><div style="width:${li.pct * 100}%"></div></div></div>
     ${coinPill(D.coins)}
   </header>
   ${dailyCard()}
   <button class="feature ${dd ? "done" : "hot"}" data-act="daily">
     <span class="f-ic">${ICON.bolt}</span>
-    <span class="f-txt"><b>Dagelijkse uitdaging</b><small>${dd ? `Voltooid met ${dd.pct}%. Morgen weer een nieuwe.` : "10 gemengde sommen · +30 munten"}</small></span>
+    <span class="f-txt"><b>Dagelijkse uitdaging</b><small>${dd ? `Voltooid met ${dd.pct}%. Morgen weer een nieuwe.` : "10 gemengde sommen · +20 munten"}</small></span>
     ${dd ? `<span class="f-done">${ICON.check}</span>` : '<span class="f-go">Start</span>'}
   </button>
   ${mist ? `<button class="feature" data-act="mistakes"><span class="f-ic red">${ICON.box}</span><span class="f-txt"><b>Foutenbak</b><small>${mist} ${mist === 1 ? "som" : "sommen"} om te herhalen. Twee keer goed en ze zijn weg.</small></span><span class="f-go">Oefen</span></button>` : ""}
@@ -114,7 +116,7 @@ function vCat(id) {
         return `<button class="t ${sel.includes(t) ? "sel" : ""}" data-act="ttable" data-t="${t}" aria-label="Tafel van ${t}"><span class="n">${t}</span>${starsHtml(tableStars(id, t, d))}${df !== null && df >= 3.5 ? '<i class="dot"></i>' : ""}</button>`;
       }).join("")}</div>
       <div class="row mt12"><button class="btn small sec" data-act="tall">Alles</button><button class="btn small sec" data-act="tweak">Lastigste</button><button class="btn small ghost" data-act="tnone">Wissen</button></div>
-      <div class="legend"><span>${starsHtml(3)} beheersing</span><span><i></i>lastige tafel</span></div></div>`;
+      <div class="legend"><span>${starsHtml(3)} beheersing</span><span><i></i>lastige tafel</span></div><p class="muted small mt8">1 ster: de helft goed. 2 sterren: alle sommen goed. 3 sterren: alles goed en gemiddeld binnen 4 seconden.</p></div>`;
   }
   const n = sel.length, verb = { toets: "Start toets", oefen: "Start oefenen", race: "Start race" }[D.mode];
   const disabled = C.tables && !n;
@@ -270,7 +272,7 @@ function importFromHash() {
 /* ================= winkel ================= */
 function buyBtn(kind, id, price) {
   const can = D.coins >= price;
-  return `<button class="btn small buy" data-act="buy" data-kind="${kind}" data-id="${id}" ${can ? "" : "disabled"}>${ICON.coin}${price}</button>`;
+  return `<button class="btn small buy" data-act="buy" data-kind="${kind}" data-id="${id}" ${can ? "" : "disabled"}>${ICON.coin}${price}</button>${can ? "" : `<small class="muted">nog ${price - D.coins}</small>`}`;
 }
 function vShop() {
   const tab = state.shopTab;
@@ -287,24 +289,31 @@ function vShop() {
       return `<div class="item ${active ? "active" : ""}"><div class="av-big">${a.e}</div>
         ${active ? '<span class="pill on">Jij</span>' : owned ? `<button class="btn small sec" data-act="useavatar" data-id="${a.id}">Kies</button>` : buyBtn("avatar", a.id, a.price)}</div>`;
     }).join("")}</div>`;
+  } else if (tab === "frame") {
+    body = `<div class="shop-grid av">${FRAMES.map(f => {
+      const owned = D.owned.frame.includes(f.id), active = D.frame === f.id;
+      return `<div class="item ${active ? "active" : ""}"><div class="frame-prev">${ring(D.avatar, f.id)}</div><b>${f.name}</b>
+        ${active ? '<span class="pill on">In gebruik</span>' : owned ? `<button class="btn small sec" data-act="useframe" data-id="${f.id}">Gebruik</button>` : buyBtn("frame", f.id, f.price)}</div>`;
+    }).join("")}</div>`;
   } else {
-    const ic = { joker: ICON.wand, time: ICON.clock, freeze: ICON.shield };
+    const ic = { joker: ICON.wand, time: ICON.clock, freeze: ICON.shield, boost: ICON.bolt };
     body = `<div class="tlist">${POWERUPS.map(p => `
-      <div class="pu"><span class="pu-ic">${ic[p.id]}</span><span class="pu-txt"><b>${p.name}</b><small>${p.desc}</small><small class="muted">Je hebt er ${D.inv[p.id]}</small></span>${buyBtn("power", p.id, p.price)}</div>`).join("")}</div>`;
+      <div class="pu"><span class="pu-ic">${ic[p.id]}</span><span class="pu-txt"><b>${p.name}</b><small>${p.desc}</small><small class="muted">Je hebt er ${D.inv[p.id]}</small></span><span class="pu-buy">${buyBtn("power", p.id, p.price)}</span></div>`).join("")}</div>`;
   }
   return `
   <header class="hdr"><h1>Winkel</h1>${coinPill(D.coins, false)}</header>
-  <p class="sub">Verdien munten met goede antwoorden, reeksen op rij, je dagdoel, uitdagingen, sterren en badges.</p>
-  ${seg("shoptab", [["theme", "Thema's"], ["avatar", "Avatars"], ["power", "Power-ups"]], tab)}
+  <p class="sub">Verdien munten met 5 goed op rij, volledige toetsen, je dagdoel, de dagelijkse uitdaging, sterren, levels en badges.</p>
+  <div class="seg tabs4">${[["theme", "Thema's"], ["avatar", "Avatars"], ["frame", "Kaders"], ["power", "Power-ups"]].map(([v, l]) => `<button data-act="shoptab" data-v="${v}" class="${v === tab ? "on" : ""}">${l}</button>`).join("")}</div>
   <div class="mt12">${body}</div>`;
 }
 function buy(kind, id) {
-  const list = kind === "theme" ? THEMES : kind === "avatar" ? AVATARS : POWERUPS;
+  const list = { theme: THEMES, avatar: AVATARS, frame: FRAMES, power: POWERUPS }[kind];
   const it = list.find(x => x.id === id);
   if (!it || D.coins < it.price) return;
   D.coins -= it.price;
   if (kind === "theme") { D.owned.theme.push(id); D.theme = id; applyTheme(); }
   else if (kind === "avatar") { D.owned.avatar.push(id); D.avatar = id; }
+  else if (kind === "frame") { D.owned.frame.push(id); D.frame = id; }
   else D.inv[id]++;
   sfx.coin();
   toast(kind === "power" ? `${it.name} gekocht` : "Gekocht en in gebruik", "coin");
@@ -342,11 +351,11 @@ function vMe() {
   return `
   <header class="hdr"><h1>Ik</h1><div class="row"><button class="icon-btn" data-act="go" data-to="profiles" aria-label="Profielen">${ICON.users}</button><button class="icon-btn" data-act="go" data-to="settings" aria-label="Instellingen">${ICON.gear}</button></div></header>
   <div class="card me-card">
-    <div class="avatar-xl">${avatarE(D.avatar)}</div>
+    <div class="avatar-xl">${ring()}</div>
     <div class="me-txt"><b>${esc(D.name) || "Speler"}</b><span>Level ${li.L} · ${li.title}</span>
       <div class="xpbar"><div style="width:${li.pct * 100}%"></div></div><small class="muted">Nog ${li.toNext} XP tot level ${li.L + 1}</small></div>
   </div>
-  <div class="row mt12 inv"><span class="pill">${ICON.coin}${D.coins} munten</span><span class="pill">${ICON.wand}${D.inv.joker} ${D.inv.joker === 1 ? "joker" : "jokers"}</span><span class="pill">${ICON.clock}${D.inv.time}× extra tijd</span><span class="pill">${ICON.shield}${D.inv.freeze} ${D.inv.freeze === 1 ? "beschermer" : "beschermers"}</span></div>
+  <div class="row mt12 inv"><span class="pill">${ICON.coin}${D.coins} munten</span><span class="pill">${ICON.wand}${D.inv.joker} ${D.inv.joker === 1 ? "joker" : "jokers"}</span><span class="pill">${ICON.clock}${D.inv.time}× extra tijd</span><span class="pill">${ICON.bolt}${D.inv.boost} ${D.inv.boost === 1 ? "booster" : "boosters"}</span><span class="pill">${ICON.shield}${D.inv.freeze} ${D.inv.freeze === 1 ? "beschermer" : "beschermers"}</span></div>
   <div class="tiles mt12">${tiles.map(([v, l]) => `<div class="stat"><b>${v}</b><small>${l}</small></div>`).join("")}</div>
   <h2>Sommen per dag</h2>
   <div class="card chart-card" id="chartCard"><div id="chart"></div><div class="tip hidden" id="tip"></div>
@@ -358,7 +367,7 @@ function vMe() {
   <h2>Sterren tafels (${DIFFS[dT].toLowerCase()})</h2>
   <div class="card"><div class="grid ${T.tables <= 20 ? "big" : ""}" style="grid-template-columns:repeat(${T.tables <= 20 ? 5 : 8},1fr)">
     ${range(T.tables).map(t => `<div class="t static"><span class="n">${t}</span>${starsHtml(tableStars("tafels", t, dT))}</div>`).join("")}</div>
-    <p class="muted small mt10">1 ster: de helft van de sommen zit erin. 2 sterren: bijna alles. 3 sterren: alles goed en snel, gemiddeld binnen 3 seconden.</p></div>`;
+    <p class="muted small mt10">1 ster: de helft van de sommen goed. 2 sterren: alle sommen goed. 3 sterren: alles goed en gemiddeld binnen 4 seconden. Telt steeds je laatste antwoord per som.</p></div>`;
 }
 
 function renderChart() {
@@ -577,6 +586,7 @@ const ACT = {
   shoptab: el => { state.shopTab = el.dataset.v; render(); },
   buy: el => buy(el.dataset.kind, el.dataset.id),
   usetheme: el => { D.theme = el.dataset.id; applyTheme(); save(); render(); },
+  useframe: el => { if (D.owned.frame.includes(el.dataset.id)) { D.frame = el.dataset.id; save(); render(); } },
   useavatar: el => { if (D.owned.avatar.includes(el.dataset.id)) { D.avatar = el.dataset.id; save(); render(); } },
 
   set: el => {

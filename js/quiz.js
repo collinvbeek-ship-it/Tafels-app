@@ -1,7 +1,7 @@
 // De oefen-engine: vragen kiezen, antwoorden nakijken, timers en het resultaat.
 import { D, save, dayKey, streaks, levelInfo } from "./store.js";
 import { CAT, fmt } from "./content.js";
-import { recordAnswer, addCoins, checkBadges, tableStars, factWeight, catStars } from "./game.js";
+import { recordAnswer, addCoins, checkBadges, tableStars, factWeight, setCoinMult } from "./game.js";
 import { sfx, confetti, toast } from "./fx.js";
 import { $, ICON } from "./ui.js";
 
@@ -72,6 +72,11 @@ export function startQuiz(cfg) {
     starTables, starsBefore: starTables.map(s => tableStars(s.cat, s.t, s.d))
   };
 
+  // Muntenbooster: gaat vanzelf bij een toets, race of uitdaging.
+  setCoinMult(1);
+  S.boost = false;
+  if ((mode === "toets" || mode === "race") && D.inv.boost > 0) { D.inv.boost--; save(); S.boost = true; setCoinMult(2); }
+  $("boostPill").classList.toggle("hidden", !S.boost);
   buildPad([...special]);
   $("qtop").classList.toggle("race", mode === "race");
   $("qtop").classList.remove("urgent");
@@ -111,7 +116,7 @@ function tick() {
 function weightedPick(items) {
   const avoid = Math.min(S.recent.length, Math.max(0, items.length - 1), 8);
   const blocked = new Set(S.recent.slice(S.recent.length - avoid));
-  let cand = items.filter(q => !blocked.has(q.key) && (S.mode !== "toets" || S.allowRepeat || !S.asked.has(q.key)));
+  let cand = items.filter(q => !blocked.has(q.key) && (S.mode !== "toets" || !S.asked.has(q.key)));
   if (!cand.length) cand = items.filter(q => !blocked.has(q.key));
   if (!cand.length) cand = items;
   const ws = cand.map(q => (q.fk ? factWeight(q.fk) : 1.5));
@@ -217,7 +222,7 @@ function submit(timedOut) {
   if (ok) {
     S.combo++; S.maxCombo = Math.max(S.maxCombo, S.combo);
     if (S.combo > D.bestCombo) D.bestCombo = S.combo;
-    if (S.combo % 5 === 0) addCoins(2);
+    if (S.combo % 5 === 0) S.comboCoins = addCoins(1);
   } else S.combo = 0;
 
   const ev = recordAnswer(q, ok, secs);
@@ -227,7 +232,7 @@ function submit(timedOut) {
   const fb = $("fb");
   if (ok) {
     fb.className = "fb good";
-    fb.textContent = S.combo >= 5 && S.combo % 5 === 0 ? `${S.combo} op rij! +2 munten` : rnd(PRAISE);
+    fb.textContent = S.combo >= 5 && S.combo % 5 === 0 ? `${S.combo} op rij! +${S.comboCoins} ${S.comboCoins === 1 ? "munt" : "munten"}` : rnd(PRAISE);
     if (S.combo % 5 === 0) sfx.combo(); else sfx.good();
   } else {
     fb.className = "fb bad";
@@ -284,8 +289,9 @@ function finish(aborted) {
     const prev = D.records[cfg.recordKey];
     if (good > 0 && (!prev || good > prev.n)) {
       D.records[cfg.recordKey] = { n: good, d: dayKey(), label: cfg.recordLabel };
-      if (prev) { addCoins(10); party = true; }
-      hl.push({ cls: "gold", icon: ICON.trophy, text: prev ? `Nieuw record! Vorige was ${prev.n}. +10 munten` : "Eerste record neergezet!" });
+      const c = prev ? addCoins(10) : 0;
+      if (prev) party = true;
+      hl.push({ cls: "gold", icon: ICON.trophy, text: prev ? `Nieuw record! Vorige was ${prev.n}. +${c} munten` : "Eerste record neergezet!" });
     } else if (prev) hl.push({ cls: "", icon: ICON.trophy, text: `Record: ${prev.n}. Nog ${prev.n - good + 1} voor een nieuw record.` });
   }
 
@@ -293,8 +299,8 @@ function finish(aborted) {
   S.starTables.forEach((s, i) => {
     const before = S.starsBefore[i], after = tableStars(s.cat, s.t, s.d);
     if (after > before) {
-      addCoins(10 * (after - before)); party = true;
-      hl.push({ cls: "gold", text: `${CAT[s.cat].name}: tafel van ${s.t}. +${10 * (after - before)} munten`, stars: after });
+      const c = addCoins(5 * (after - before)); party = true;
+      hl.push({ cls: "gold", text: `${CAT[s.cat].name}: tafel van ${s.t}. +${c} munten`, stars: after });
     }
   });
 
@@ -303,8 +309,8 @@ function finish(aborted) {
     const st = pct === 100 ? 3 : pct >= 85 ? 2 : pct >= 60 ? 1 : 0;
     const prev = D.best[cfg.bestKey] || { pct: 0, stars: 0 };
     if (st > prev.stars) {
-      addCoins(10 * (st - prev.stars)); party = true;
-      hl.push({ cls: "gold", text: `${cfg.title}: nieuwe ${st === 1 ? "ster" : "sterren"}! +${10 * (st - prev.stars)} munten`, stars: st });
+      const c = addCoins(5 * (st - prev.stars)); party = true;
+      hl.push({ cls: "gold", text: `${cfg.title}: nieuwe ${st === 1 ? "ster" : "sterren"}! +${c} munten`, stars: st });
     }
     D.best[cfg.bestKey] = { pct: Math.max(prev.pct, pct), stars: Math.max(prev.stars, st) };
   }
@@ -320,15 +326,16 @@ function finish(aborted) {
 
   // Dagelijkse uitdaging
   if (cfg.kind === "daily" && complete && !D.daily[dayKey()]) {
-    const c = 30 + (pct === 100 ? 20 : 0);
-    D.daily[dayKey()] = { pct }; D.stats.daily++; addCoins(c); party = true;
+    D.daily[dayKey()] = { pct }; D.stats.daily++; party = true;
+    const c = addCoins(20 + (pct === 100 ? 10 : 0));
     hl.push({ cls: "green", icon: ICON.bolt, text: `Dagelijkse uitdaging voltooid! +${c} munten` });
   }
 
   // Bonus voor een volledige toets
   if (S.mode === "toets" && complete && n >= 10) {
-    addCoins(5);
-    if (pct === 100) { addCoins(15); D.stats.perfect++; party = true; hl.push({ cls: "gold", text: "Foutloos! +15 bonusmunten" }); }
+    const c = addCoins(5);
+    hl.push({ cls: "", icon: ICON.check, text: `Toets afgemaakt: +${c} munten` });
+    if (pct === 100) { const b = addCoins(10); D.stats.perfect++; party = true; hl.push({ cls: "gold", text: `Foutloos! +${b} bonusmunten` }); }
   }
 
   handleEvents(checkBadges({ fin: !aborted, mode: S.mode, n, good, avg }));
@@ -337,6 +344,8 @@ function finish(aborted) {
     if (e.type === "level") { party = true; hl.push({ cls: "gold", text: `Level ${e.L} bereikt: ${levelInfo(D.xp).title}!` }); }
     if (e.type === "badge") { party = true; hl.push({ cls: "purple", emoji: e.b.ic, text: `Nieuwe badge: ${e.b.name} (+${e.coins})` }); }
   });
+  if (S.boost) hl.push({ cls: "purple", icon: ICON.bolt, text: "Muntenbooster gebruikt: alle munten telden dubbel." });
+  setCoinMult(1);
   if (S.maxCombo >= 5) hl.push({ cls: "", icon: ICON.flame, text: `${S.maxCombo} op rij goed${S.maxCombo >= D.bestCombo ? ", je beste ooit" : ""}.` });
   save();
 
