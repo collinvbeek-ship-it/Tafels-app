@@ -1,6 +1,6 @@
 // Network-first: altijd de nieuwste versie als er internet is, anders de opgeslagen versie.
-const CACHE = "tafels-v2";
-const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const CACHE = "tafels-v3";
+const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./css/app.css", "./js/app.js", "./js/store.js", "./js/fx.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
